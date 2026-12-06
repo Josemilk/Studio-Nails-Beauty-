@@ -370,7 +370,7 @@ private fun DayPanel(vm: StudioViewModel, day: String, serviceId: String?, role:
                 BookFields(service, name, phone, error, "Agendar turno", { service = it }, { name = it }, { phone = it }) {
                     submitBook(vm, book, role, day, time, name, phone, service) { message ->
                         error = message
-                        if (message.isEmpty()) onClose("Listo. Se avisó a la manicura y el turno ya no está libre.")
+                        if (message.isEmpty()) onClose(if (role == Role.client) "Cita enviada. Cuando la manicura esté en línea se confirma y el turno deja de aparecer libre." else "Listo. El turno ya no está libre.")
                     }
                 }
             }
@@ -389,16 +389,11 @@ private fun submitBook(
     service: String,
     done: (String) -> Unit,
 ) {
-    val result = book(
-        book,
-        BookInput(day, time, name, phone, service, makeId(), System.currentTimeMillis(), role),
-    )
-    result.onSuccess { next ->
-        vm.commit(
-            if (role == Role.client) next.copy(clientName = name.trim(), clientPhone = com.studionails.beauty.model.digits(phone)) else next,
-        )
-        done("")
-    }.onFailure { done(it.message ?: "No se pudo agendar.") }
+    val input = BookInput(day, time, name, phone, service, makeId(), System.currentTimeMillis(), role)
+    if (role == Role.client) {
+        vm.commit(book.copy(clientName = name.trim(), clientPhone = com.studionails.beauty.model.digits(phone)), publish = false)
+    }
+    vm.requestBook(input, done)
 }
 
 @Composable
@@ -468,9 +463,10 @@ fun DetailScreen(vm: StudioViewModel, id: String, back: String) {
         }
         if (confirming) {
             PrimaryButton("Confirmar cancelación") {
-                val current = vm.book.mode ?: role
-                vm.commit(cancel(vm.book, cita.id, current, System.currentTimeMillis()))
-                vm.open(if (back == "citas") Screen.Citas() else Screen.Home)
+                vm.requestCancel(cita.id) { err ->
+                    if (err.isNotEmpty()) return@requestCancel
+                    vm.open(if (back == "citas") Screen.Citas() else Screen.Home)
+                }
             }
         } else {
             Text("Cancelar cita", modifier = Modifier.padding(top = 8.dp).clickable { confirming = true }, color = Soft, fontFamily = Sans)

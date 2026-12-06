@@ -53,6 +53,8 @@ import com.studionails.beauty.model.Services
 import com.studionails.beauty.model.appointmentMinutes
 import com.studionails.beauty.model.clockLabel
 import com.studionails.beauty.model.phoneKey
+import com.studionails.beauty.model.linkQrPayload
+import com.studionails.beauty.model.parseLinkQr
 import com.studionails.beauty.model.firedNotices
 import com.studionails.beauty.model.longDate
 import com.studionails.beauty.model.minutesToTime
@@ -94,6 +96,8 @@ fun StudioRoot(vm: StudioViewModel) {
                     is Screen.Scan -> ScanScreen(vm, screen.kind)
                     is Screen.Client -> ClientScreen(vm, screen.id)
                     Screen.AddClient -> AddClientScreen(vm)
+                    Screen.PairStudio -> PairStudioScreen(vm)
+                    Screen.ShareLink -> ShareLinkScreen(vm)
                 }
             }
             if (showNav) {
@@ -157,6 +161,16 @@ private fun HomeScreen(vm: StudioViewModel) {
         Row(verticalAlignment = Alignment.Top) {
             Text("Hola, $name 👋", style = androidx.compose.material3.MaterialTheme.typography.displayLarge, modifier = Modifier.weight(1f))
             IconAction(Icons.Outlined.Settings, "Ajustes") { vm.open(Screen.Settings) }
+        }
+        Text(
+            if (vm.meshOnline) "Agenda en línea · ${vm.meshDetail}" else "Sin red · ${vm.meshDetail}",
+            color = Soft,
+            fontSize = 13.sp,
+            fontFamily = Sans,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (vm.flash.isNotBlank()) {
+            Text(vm.flash, color = Ink, fontFamily = Sans, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp).clickable { vm.clearFlash() })
         }
         Text("¿Qué servicio necesitas hoy?", color = Soft, fontSize = 20.sp, fontFamily = Sans, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(16.dp))
@@ -345,7 +359,19 @@ private fun SettingsScreen(vm: StudioViewModel) {
         if (role == Role.manicurist) {
             Spacer(Modifier.height(12.dp))
             GhostButton("Horario de la mesa") { vm.open(Screen.Hours) }
+            Spacer(Modifier.height(12.dp))
+            GhostButton("Código para clientas") { vm.open(Screen.ShareLink) }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            GhostButton("Vincular estudio") { vm.open(Screen.PairStudio) }
         }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            if (vm.meshOnline) "Conectada · ${book.studioId.ifBlank { "sin estudio" }}" else "Sin red · ${vm.meshDetail}",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 14.sp,
+        )
         Text(
             if (role == Role.client) "Entrar como manicura" else "Entrar como clienta",
             modifier = Modifier.padding(top = 28.dp).clickable { vm.choose(if (role == Role.client) Role.manicurist else Role.client) },
@@ -443,5 +469,92 @@ private fun BottomNav(tab: String, badge: Int, onTab: (String) -> Unit, modifier
                 Text(label, color = if (active) Accent else Faint, fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun PairStudioScreen(vm: StudioViewModel) {
+    var code by remember { mutableStateOf(vm.book.studioId) }
+    var error by remember { mutableStateOf("") }
+    val scanner = androidx.activity.compose.rememberLauncherForActivityResult(
+        com.journeyapps.barcodescanner.ScanContract(),
+    ) { result ->
+        val raw = result.contents ?: return@rememberLauncherForActivityResult
+        val parsed = parseLinkQr(raw)
+        if (parsed == null) {
+            error = "Ese QR no es de un estudio Studio Nails."
+            return@rememberLauncherForActivityResult
+        }
+        vm.linkStudio(parsed.first, parsed.second)
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        ScreenTitle("Vincular estudio") {
+            if (vm.book.studioId.isNotBlank()) vm.open(Screen.Home) else vm.open(Screen.Gate)
+        }
+        Text(
+            "Escanea el código de la manicura o escribe su ID. Funciona por datos móviles: no hace falta la misma Wi‑Fi.",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 17.sp,
+            modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
+        )
+        PaperField("ID del estudio", code, { code = it })
+        if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
+        if (vm.flash.isNotBlank()) Text(vm.flash, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton("Vincular") {
+            if (code.trim().length < 4) {
+                error = "Escribe el ID del estudio."
+                return@PrimaryButton
+            }
+            error = ""
+            vm.linkStudio(code.trim(), "")
+        }
+        Spacer(Modifier.height(12.dp))
+        GhostButton("Escanear QR de la manicura") {
+            scanner.launch(
+                com.journeyapps.barcodescanner.ScanOptions().apply {
+                    setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                    setPrompt("Código del estudio")
+                    setBeepEnabled(false)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareLinkScreen(vm: StudioViewModel) {
+    val book = vm.book
+    val payload = linkQrPayload(book.studioId, book.settings.studioName)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        ScreenTitle("Código del estudio") { vm.open(Screen.Home) }
+        Text(
+            "La clienta escanea este código una vez. Después agenda por internet, aunque esté en otra red o con datos móviles. La libreta sigue en este teléfono.",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 17.sp,
+            modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
+        )
+        Text("ID", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+        Text(book.studioId, fontFamily = Display, fontSize = 28.sp, modifier = Modifier.padding(bottom = 16.dp))
+        // QR simple vía texto grande si no reutilizamos encodeQr de Wallet
+        Text(
+            "Pídele que entre como clienta → Vincular estudio → escanear o pegar este ID.",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 16.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            if (vm.meshOnline) "Canal en línea: las citas llegan aquí al instante." else "Sin red ahora: al reconectar se sincroniza.",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 14.sp,
+        )
+        Spacer(Modifier.height(24.dp))
+        PrimaryButton("Listo") { vm.open(Screen.Home) }
+        Spacer(Modifier.height(12.dp))
+        Text(payload, color = Soft, fontFamily = Sans, fontSize = 12.sp)
     }
 }

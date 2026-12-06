@@ -118,6 +118,14 @@ data class BookState(
     val confirmedBalance: Int = 0,
     val deskHost: String = "",
     val heldRedeem: HeldRedeem? = null,
+    /** Identificador único del estudio (teléfono de la manicura). */
+    val studioId: String = "",
+    /** Identificador de este aparato. */
+    val deviceId: String = "",
+    /** Revisión monotónica de la libreta del host. */
+    val revision: Int = 0,
+    /** Operaciones de clienta pendientes de confirmación del host. */
+    val pendingOps: List<String> = emptyList(),
 )
 
 private val Months = listOf(
@@ -141,6 +149,44 @@ fun samePhone(a: String, b: String): Boolean {
     val right = phoneKey(b)
     return left.length >= 10 && left == right
 }
+
+fun newStudioId(): String {
+    val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    val bytes = ByteArray(12)
+    random.nextBytes(bytes)
+    return "s" + bytes.joinToString("") { alphabet[(it.toInt() and 0xff) % alphabet.length].toString() }
+}
+
+fun newDeviceId(): String {
+    val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    val bytes = ByteArray(12)
+    random.nextBytes(bytes)
+    return "d" + bytes.joinToString("") { alphabet[(it.toInt() and 0xff) % alphabet.length].toString() }
+}
+
+fun linkQrPayload(studioId: String, studioName: String): String =
+    listOf("SNBLINK", studioId, java.net.URLEncoder.encode(studioName, "UTF-8")).joinToString("|")
+
+fun parseLinkQr(raw: String): Pair<String, String>? {
+    val text = raw.trim().removePrefix("\uFEFF").replace("\r", "").replace("\n", "").trim()
+    val idx = text.indexOf("SNBLINK|")
+    val cleaned = if (idx >= 0) text.substring(idx) else text
+    val parts = cleaned.split("|")
+    if (parts.size < 2 || parts[0] != "SNBLINK") return null
+    val id = parts[1].trim()
+    if (id.length < 4) return null
+    val name = if (parts.size >= 3) {
+        try {
+            java.net.URLDecoder.decode(parts.subList(2, parts.size).joinToString("|"), "UTF-8")
+        } catch (_: Exception) {
+            parts.subList(2, parts.size).joinToString("|")
+        }
+    } else ""
+    return id to name
+}
+
+fun isHost(state: BookState) = state.mode == Role.manicurist && state.studioId.isNotBlank()
+
 
 fun prettyPhone(phone: String): String {
     val raw = digits(phone)
@@ -593,6 +639,10 @@ fun BookState.toJson(): String {
     root.put("mode", role(mode))
     root.put("clientName", clientName)
     root.put("clientPhone", clientPhone)
+    root.put("studioId", studioId)
+    root.put("deviceId", deviceId)
+    root.put("revision", revision)
+    root.put("pendingOps", JSONArray(pendingOps))
     root.put("settings", JSONObject().apply {
         put("code", settings.code)
         put("ownerName", settings.ownerName)
@@ -746,6 +796,10 @@ fun parseBook(raw: String): BookState {
         confirmedBalance = root.optInt("confirmedBalance"),
         deskHost = root.optString("deskHost"),
         heldRedeem = root.optJSONObject("heldRedeem")?.toHeld(),
+        studioId = root.optString("studioId"),
+        deviceId = root.optString("deviceId"),
+        revision = root.optInt("revision"),
+        pendingOps = root.optJSONArray("pendingOps").toStringList(),
     )
 }
 
@@ -783,3 +837,254 @@ private fun <T> JSONArray?.toList(map: (JSONObject) -> T): List<T> {
     if (this == null) return emptyList()
     return (0 until length()).map { map(getJSONObject(it)) }
 }
+
+
+/** Copia de la libreta que el host publica a las clientas (sin tickets abiertos ni nonces). */
+fun sharedSnapshotJson(state: BookState): String {
+    fun role(value: Role?) = value?.name ?: ""
+    val root = JSONObject()
+    root.put("t", "snapshot")
+    root.put("revision", state.revision)
+    root.put("studioId", state.studioId)
+    root.put("settings", JSONObject().apply {
+        put("code", state.settings.code)
+        put("ownerName", state.settings.ownerName)
+        put("ownerPhone", state.settings.ownerPhone)
+        put("studioName", state.settings.studioName)
+        put("workDays", JSONArray(state.settings.workDays))
+        put("startMin", state.settings.startMin)
+        put("endMin", state.settings.endMin)
+        put("slotMin", state.settings.slotMin)
+    })
+    root.put("appointments", JSONArray().apply {
+        state.appointments.forEach { item ->
+            put(JSONObject().apply {
+                put("id", item.id)
+                put("date", item.date)
+                put("time", item.time)
+                put("name", item.name)
+                put("phone", item.phone)
+                put("serviceId", item.serviceId ?: "")
+                put("paid", item.paid)
+                put("status", item.status)
+                put("createdAt", item.createdAt)
+                put("createdBy", role(item.createdBy))
+                put("cancelledAt", item.cancelledAt ?: 0)
+                put("cancelledBy", role(item.cancelledBy))
+            })
+        }
+    })
+    root.put("blocked", JSONArray(state.blocked))
+    root.put("closedSlots", JSONArray(state.closedSlots))
+    root.put("clients", JSONArray().apply {
+        state.clients.forEach { put(JSONObject().apply { put("id", it.id); put("name", it.name); put("phone", it.phone) }) }
+    })
+    // Solo tickets ya usados, sin nonce.
+    root.put("tickets", JSONArray().apply {
+        state.tickets.filter { it.usedAt != null }.forEach { ticket ->
+            put(JSONObject().apply {
+                put("id", ticket.id)
+                put("kind", ticket.kind)
+                put("cents", ticket.cents)
+                put("phone", ticket.phone)
+                put("name", ticket.name)
+                put("createdAt", ticket.createdAt)
+                put("usedAt", ticket.usedAt ?: 0)
+                put("usedBy", ticket.usedBy ?: "")
+                put("usedName", ticket.usedName ?: "")
+                put("expiresAt", ticket.expiresAt)
+                put("nonce", "")
+            })
+        }
+    })
+    root.put("moves", JSONArray().apply {
+        state.moves.forEach { move ->
+            put(JSONObject().apply {
+                put("id", move.id)
+                put("phone", move.phone)
+                put("name", move.name)
+                put("kind", move.kind)
+                put("cents", move.cents)
+                put("at", move.at)
+                put("ticketId", move.ticketId)
+                put("requestId", move.requestId)
+            })
+        }
+    })
+    return root.toString()
+}
+
+fun applySharedSnapshot(state: BookState, raw: String): BookState? {
+    return try {
+        val root = JSONObject(raw)
+        if (root.optString("t") != "snapshot") return null
+        val revision = root.optInt("revision")
+        if (revision < state.revision && state.revision > 0) return null
+        val settingsObj = root.optJSONObject("settings") ?: JSONObject()
+        val settings = Settings(
+            code = settingsObj.optString("code", state.settings.code),
+            ownerName = settingsObj.optString("ownerName", state.settings.ownerName),
+            ownerPhone = settingsObj.optString("ownerPhone", state.settings.ownerPhone),
+            studioName = settingsObj.optString("studioName", state.settings.studioName),
+            workDays = settingsObj.optJSONArray("workDays")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i -> arr.optInt(i).takeIf { n -> n in 0..6 } }
+            } ?: state.settings.workDays,
+            startMin = settingsObj.optInt("startMin", state.settings.startMin),
+            endMin = settingsObj.optInt("endMin", state.settings.endMin),
+            slotMin = settingsObj.optInt("slotMin", state.settings.slotMin),
+        )
+        val appointments = root.optJSONArray("appointments").toList { item ->
+            Appointment(
+                id = item.getString("id"),
+                date = item.getString("date"),
+                time = item.getString("time"),
+                name = item.optString("name"),
+                phone = digits(item.optString("phone")),
+                serviceId = item.optString("serviceId").ifBlank { null },
+                paid = item.optBoolean("paid"),
+                status = item.optString("status", "booked"),
+                createdAt = item.optLong("createdAt"),
+                createdBy = runCatching { Role.valueOf(item.optString("createdBy")) }.getOrNull(),
+                cancelledAt = item.optLong("cancelledAt").takeIf { it > 0 },
+                cancelledBy = runCatching { Role.valueOf(item.optString("cancelledBy")) }.getOrNull(),
+            )
+        }
+        val clients = root.optJSONArray("clients").toList { item ->
+            StudioClient(item.getString("id"), item.optString("name"), digits(item.optString("phone")))
+        }.filter { it.name.isNotBlank() && it.phone.isNotBlank() }
+        val tickets = root.optJSONArray("tickets").toList { item ->
+            WalletTicket(
+                id = item.getString("id"),
+                kind = item.optString("kind"),
+                cents = item.optInt("cents"),
+                phone = item.optString("phone"),
+                name = item.optString("name"),
+                createdAt = item.optLong("createdAt"),
+                usedAt = item.optLong("usedAt").takeIf { it > 0 },
+                usedBy = item.optString("usedBy").ifBlank { null },
+                usedName = item.optString("usedName").ifBlank { null },
+                expiresAt = item.optLong("expiresAt"),
+                nonce = item.optString("nonce"),
+            )
+        }
+        val moves = root.optJSONArray("moves").toList { item ->
+            WalletMove(
+                id = item.getString("id"),
+                phone = item.optString("phone"),
+                name = item.optString("name"),
+                kind = item.optString("kind"),
+                cents = item.optInt("cents"),
+                at = item.optLong("at"),
+                ticketId = item.optString("ticketId"),
+                requestId = item.optString("requestId"),
+            )
+        }
+        val landed = appointments.map { it.id }.toSet() + moves.map { it.requestId }.toSet()
+        val pending = state.pendingOps.filter { id ->
+            val key = if (id.startsWith("cancel:")) id.removePrefix("cancel:") else id
+            key !in landed
+        }
+        state.copy(
+            revision = revision,
+            settings = settings,
+            appointments = appointments,
+            blocked = root.optJSONArray("blocked").toStringList(),
+            closedSlots = root.optJSONArray("closedSlots").toStringList(),
+            clients = clients,
+            tickets = tickets,
+            moves = moves,
+            studioId = root.optString("studioId", state.studioId),
+            pendingOps = pending.filter { it.isNotBlank() },
+            confirmedBalance = if (state.mode == Role.client) {
+                val key = phoneKey(state.clientPhone)
+                moves.filter { phoneKey(it.phone) == key }.fold(0) { acc, m ->
+                    if (m.kind == "topup") acc + m.cents else if (m.kind == "charge") acc - m.cents else acc
+                }
+            } else state.confirmedBalance,
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun clientBookOpJson(
+    opId: String,
+    appointment: Appointment,
+): String = JSONObject()
+    .put("t", "op")
+    .put("kind", "book")
+    .put("id", opId)
+    .put("appointment", JSONObject().apply {
+        put("id", appointment.id)
+        put("date", appointment.date)
+        put("time", appointment.time)
+        put("name", appointment.name)
+        put("phone", appointment.phone)
+        put("serviceId", appointment.serviceId ?: "")
+        put("createdAt", appointment.createdAt)
+        put("createdBy", appointment.createdBy?.name ?: "client")
+    })
+    .toString()
+
+fun clientCancelOpJson(opId: String, appointmentId: String, by: Role, at: Long): String = JSONObject()
+    .put("t", "op")
+    .put("kind", "cancel")
+    .put("id", opId)
+    .put("appointmentId", appointmentId)
+    .put("by", by.name)
+    .put("at", at)
+    .toString()
+
+fun applyClientOp(state: BookState, raw: String, now: Long): Pair<BookState, String?> {
+    return try {
+        val root = JSONObject(raw)
+        if (root.optString("t") != "op") return state to "Mensaje desconocido."
+        when (root.optString("kind")) {
+            "book" -> {
+                val ap = root.getJSONObject("appointment")
+                val input = BookInput(
+                    date = ap.getString("date"),
+                    time = ap.getString("time"),
+                    name = ap.optString("name"),
+                    phone = ap.optString("phone"),
+                    serviceId = ap.optString("serviceId"),
+                    id = ap.optString("id").ifBlank { makeId() },
+                    now = ap.optLong("createdAt", now),
+                    createdBy = Role.client,
+                )
+                if (state.appointments.any { it.id == input.id }) return state to null // idempotent
+                val result = book(state, input)
+                if (result.isFailure) return state to (result.exceptionOrNull()?.message ?: "No se pudo agendar.")
+                val next = result.getOrThrow().copy(revision = state.revision + 1)
+                next to null
+            }
+            "cancel" -> {
+                val appointmentId = root.optString("appointmentId")
+                val by = runCatching { Role.valueOf(root.optString("by", "client")) }.getOrDefault(Role.client)
+                val at = root.optLong("at", now)
+                if (appointmentId.isBlank()) return state to "Cita desconocida."
+                val existing = state.appointments.find { it.id == appointmentId }
+                if (existing == null) return state to null
+                if (existing.status != "booked") return state to null
+                cancel(state, appointmentId, by, at).copy(revision = state.revision + 1) to null
+            }
+            else -> state to "Operación no soportada."
+        }
+    } catch (error: Exception) {
+        state to (error.message ?: "Operación inválida.")
+    }
+}
+
+fun rejectOpJson(opId: String, error: String): String = JSONObject()
+    .put("t", "reject")
+    .put("id", opId)
+    .put("error", error)
+    .toString()
+
+fun helloJson(deviceId: String, name: String, phone: String, role: String): String = JSONObject()
+    .put("t", "hello")
+    .put("deviceId", deviceId)
+    .put("name", name)
+    .put("phone", phone)
+    .put("role", role)
+    .toString()
