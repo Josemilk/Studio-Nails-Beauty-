@@ -52,7 +52,7 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           BT=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)
           "$BT" verify --print-certs "$APK" | tee /tmp/cert.txt
-          grep -qi "5a40eb753a08f63bc77e6a385feef3965d428c73" /tmp/cert.txt
+          grep -qi "69155c1f5dd13b901601a1d62039974c71dad987" /tmp/cert.txt
           grep -qi "131ac84a4240b0ad921ca700f0dbd9984b7554fb99f40f96c97f08e95cac952a" /tmp/cert.txt
 
       - uses: actions/upload-artifact@v4
