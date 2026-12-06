@@ -331,8 +331,7 @@ fun ScanScreen(vm: StudioViewModel, kind: String) {
                     val result = vm.redeem(asked, phone, book.clientName, id)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         busy = false
-                        result.onSuccess { (next, left) ->
-                            vm.commit(next)
+                        result.onSuccess { left ->
                             done = if (kind == "topup") "Listo. Tu saldo es ${formatMoney(left)}." else "Pagado. Tu saldo es ${formatMoney(left)}."
                         }.onFailure {
                             if (it.message?.startsWith("No llego") != true) vm.commit(vm.book.copy(heldRedeem = null))
