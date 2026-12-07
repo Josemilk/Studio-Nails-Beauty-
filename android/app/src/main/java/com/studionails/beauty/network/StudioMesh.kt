@@ -35,11 +35,14 @@ class StudioMesh(
     @Synchronized
     fun connect(studio: String, device: String) {
         if (studio.isBlank() || device.isBlank()) {
-            onStatus(false, "Sin estudio vinculado")
             return
         }
-        if (running.get() && studioId == studio && client?.isConnected == true) return
-        disconnect()
+        if (studioId == studio && client?.isConnected == true) {
+            running.set(true)
+            return
+        }
+        if (studioId == studio && running.get() && client != null) return
+        disconnectQuiet()
         studioId = studio
         deviceId = device
         running.set(true)
@@ -54,13 +57,13 @@ class StudioMesh(
                             mqtt.subscribe(topicSnap(studio), 1)
                             mqtt.subscribe(topicReject(studio), 1)
                             mqtt.subscribe(topicHello(studio), 1)
-                            onStatus(true, "En línea")
+                            if (running.get() && studioId == studio) onStatus(true, "En línea")
                         } catch (error: Exception) {
-                            onStatus(false, error.message ?: "No se pudo suscribir")
+                            if (running.get()) onStatus(false, error.message ?: "No se pudo suscribir")
                         }
                     }
                     override fun connectionLost(cause: Throwable?) {
-                        onStatus(false, cause?.message ?: "Sin conexión")
+                        if (running.get()) onStatus(false, "Reconectando…")
                     }
                     override fun messageArrived(topic: String?, message: MqttMessage?) {
                         if (topic == null || message == null) return
@@ -87,6 +90,12 @@ class StudioMesh(
 
     @Synchronized
     fun disconnect() {
+        disconnectQuiet()
+        onStatus(false, "Desconectado")
+    }
+
+    @Synchronized
+    private fun disconnectQuiet() {
         running.set(false)
         try {
             client?.disconnect()
@@ -94,7 +103,6 @@ class StudioMesh(
         } catch (_: Exception) {
         }
         client = null
-        onStatus(false, "Desconectado")
     }
 
     fun publish(topic: String, body: String) {

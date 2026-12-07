@@ -93,7 +93,6 @@ fun CitasScreen(vm: StudioViewModel, serviceId: String?) {
     var picking by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(setOf<String>()) }
     var note by remember { mutableStateOf("") }
-    var showPast by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val notices = firedNotices(book, role, now)
     LaunchedEffect(notices.map { it.id }, book.readIds) {
@@ -158,17 +157,8 @@ fun CitasScreen(vm: StudioViewModel, serviceId: String?) {
             }
         } else {
             val groups = weeks.map { week -> week.filter { date -> YearMonth.from(parseDate(date)) == cursor } }.filter { it.isNotEmpty() }
-            val past = groups.filter { visible -> visible.all { it < todayKey } }
-            val current = groups.filter { visible -> visible.any { it >= todayKey } }
-            val shown = if (showPast) past + current else current
-            if (past.isNotEmpty()) {
-                Text(
-                    if (showPast) "Ocultar días anteriores" else "Ver días anteriores",
-                    modifier = Modifier.padding(top = 16.dp).clickable { showPast = !showPast },
-                    color = Soft,
-                    fontFamily = Sans,
-                )
-            }
+            // Solo agenda presente y futura (sin historial de días pasados).
+            val shown = groups.filter { visible -> visible.any { it >= todayKey } }
             shown.forEach { visible ->
                 val week = weekOf(visible.first())
                 val futureWeek = fromToday(week, todayKey)

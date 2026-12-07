@@ -116,29 +116,6 @@ fun WalletHome(vm: StudioViewModel) {
                 Text("Ver QR", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 13.sp)
             }
         }
-        Row(Modifier.padding(top = 28.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Clientas", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            Row(Modifier.clickable { vm.open(Screen.AddClient) }, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Add, contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp))
-                Text(" Agregar", fontFamily = Sans, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        if (book.clients.isEmpty()) Text("Todavía no hay fichas.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
-        book.clients.forEach { client ->
-            Row(
-                Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable {
-                    vm.open(Screen.Client(client.id))
-                }.padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(client.name, fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
-                    Text(prettyPhone(client.phone), color = Soft, fontFamily = Sans, fontSize = 13.sp)
-                }
-                Text(formatMoney(balanceOf(book, client.phone)), fontFamily = Display, fontSize = 24.sp)
-            }
-        }
         MoveList("Últimos movimientos", moves.map { it.kind to it }, today, "Cuando una clienta escanee un código, queda aquí.")
         Spacer(Modifier.height(12.dp))
     }
@@ -353,6 +330,8 @@ fun ScanScreen(vm: StudioViewModel, kind: String) {
                     setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                     setPrompt("Apunta al código")
                     setBeepEnabled(false)
+                    setOrientationLocked(true)
+                    setCaptureActivity(com.studionails.beauty.qr.PortraitCaptureActivity::class.java)
                 },
             )
         }

@@ -55,6 +55,7 @@ sealed interface Screen {
     data object AddClient : Screen
     data object PairStudio : Screen
     data object ShareLink : Screen
+    data object Clients : Screen
 }
 
 class StudioViewModel(app: Application) : AndroidViewModel(app) {
@@ -71,11 +72,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     var book by mutableStateOf(ledger.attach(ensureIds(store.load())))
         private set
     var screen by mutableStateOf<Screen>(
-        when {
-            book.mode == null -> Screen.Gate
-            book.mode == Role.client && book.studioId.isBlank() -> Screen.PairStudio
-            else -> Screen.Home
-        },
+        if (book.mode == null) Screen.Gate else Screen.Home,
     )
         private set
     var meshOnline by mutableStateOf(false)
@@ -123,13 +120,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             withIds.copy(mode = role)
         }
         persist(next, publish = role == Role.manicurist)
-        mesh.connect(next.studioId, next.deviceId)
-        screen = when {
-            role == Role.client && next.studioId.isBlank() -> Screen.PairStudio
-            role == Role.manicurist -> Screen.ShareLink
-            else -> Screen.Home
-        }
-        if (role == Role.manicurist) {
+        if (next.studioId.isNotBlank()) mesh.connect(next.studioId, next.deviceId)
+        screen = Screen.Home
+        if (role == Role.manicurist && next.studioId.isNotBlank()) {
             mesh.publishHello(next.studioId, helloJson(next.deviceId, next.settings.ownerName, next.settings.ownerPhone, "manicurist"))
             publishSnapshot(next)
         }
@@ -307,10 +300,24 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             topic.endsWith("/ops") && isHost(book) -> onHostOp(body)
             topic.endsWith("/snap") && book.mode == Role.client -> onClientSnap(body)
             topic.endsWith("/reject") && book.mode == Role.client -> onClientReject(body)
-            topic.endsWith("/hello") && isHost(book) -> {
-                // Una clienta se presentó: reenviar la libreta.
-                publishSnapshot(book)
-            }
+            topic.endsWith("/hello") && isHost(book) -> onHostHello(body)
+        }
+    }
+
+    private fun onHostHello(body: String) {
+        val json = runCatching { org.json.JSONObject(body) }.getOrNull() ?: return
+        if (json.optString("role") != "client") {
+            publishSnapshot(book)
+            return
+        }
+        val name = json.optString("name")
+        val phone = json.optString("phone")
+        val next = com.studionails.beauty.model.upsertLinkedClient(book, name, phone)
+        if (next.clients != book.clients) {
+            persist(next.copy(revision = book.revision + 1), publish = true)
+            flash = "Clienta vinculada: ${name.ifBlank { "sin nombre" }}"
+        } else {
+            publishSnapshot(book)
         }
     }
 
@@ -383,7 +390,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         Reminders.sync(context, next)
         Reminders.flashNew(context, previous, next)
         if (publish && isHost(next)) publishSnapshot(next)
-        if (next.studioId.isNotBlank() && next.deviceId.isNotBlank()) {
+        if (next.studioId.isNotBlank() && next.deviceId.isNotBlank() &&
+            (previous.studioId != next.studioId || previous.deviceId != next.deviceId)
+        ) {
             mesh.connect(next.studioId, next.deviceId)
         }
     }

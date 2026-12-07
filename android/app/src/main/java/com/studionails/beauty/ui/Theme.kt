@@ -12,16 +12,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.studionails.beauty.R
 
-val Paper = Color(0xFFF7F1EB)
-val PaperDeep = Color(0xFFF3E6DC)
-val Card = Color(0xFFFBF6F1)
-val Ink = Color(0xFF6D4638)
-val Soft = Color(0xFFB48B7C)
-val Faint = Color(0xFFC9B3A6)
-val Line = Color(0xFFEADFD6)
-val Accent = Color(0xFFC4816C)
-val Peach = Color(0xFFF3D5C6)
-val OnAccent = Color(0xFFFFFAF7)
+val Paper = Color(0xFFF3E4D7)
+val PaperDeep = Color(0xFFE8D0BC)
+val Card = Color(0xFFFFF8F2)
+val Ink = Color(0xFF4A2C22)
+val Soft = Color(0xFF8B5A45)
+val Faint = Color(0xFFB07A64)
+val Line = Color(0xFFE0C4B0)
+val Accent = Color(0xFFC45C3A)
+val Peach = Color(0xFFF2C4A8)
+val OnAccent = Color(0xFFFFF8F4)
 
 val Display = FontFamily(Font(R.font.fraunces))
 val Sans = FontFamily(Font(R.font.sourcesans3))

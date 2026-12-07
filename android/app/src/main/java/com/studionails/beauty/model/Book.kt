@@ -32,10 +32,11 @@ data class Service(
 )
 
 val Services = listOf(
-    Service("clasica", "Manicura clásica", "30-45 min", 45, 25, "clasica.jpg"),
-    Service("art", "Nail Art", "45-60 min", 60, 35, "art.jpg"),
-    Service("gel", "Esmaltado en Gel", "60 min", 60, 40, "clasica.jpg"),
-    Service("cuidado", "Cuidado de cutícula", "30 min", 30, 20, "art.jpg"),
+    Service("acrilicas", "Acrílicas", "2 h", 120, 55, "acrilicas.jpg"),
+    Service("poligel", "Poligel", "2 h", 120, 50, "poligel.jpg"),
+    Service("gel", "Uñas de gel", "1 h 30", 90, 45, "gel.jpg"),
+    Service("softgel", "Softgel", "1 h 30", 90, 48, "softgel.jpg"),
+    Service("rubber", "Base rubber", "1 h", 60, 35, "rubber.jpg"),
 )
 
 fun serviceById(id: String?) = Services.find { it.id == id }
@@ -563,6 +564,20 @@ fun addClient(state: BookState, name: String, phone: String): Result<BookState> 
 
 fun removeClient(state: BookState, id: String) = state.copy(clients = state.clients.filter { it.id != id })
 
+fun deleteHistoryItem(state: BookState, id: String) = state.copy(appointments = state.appointments.filter { it.id != id })
+
+fun upsertLinkedClient(state: BookState, name: String, phone: String): BookState {
+    val cleanName = name.trim().ifBlank { "Clienta" }
+    val cleanPhone = phoneKey(phone)
+    if (cleanPhone.length < 10) return state
+    val existing = state.clients.find { phoneKey(it.phone) == cleanPhone }
+    return if (existing != null) {
+        state.copy(clients = state.clients.map { if (it.id == existing.id) it.copy(name = cleanName) else it })
+    } else {
+        state.copy(clients = state.clients + StudioClient(makeId(), cleanName, cleanPhone))
+    }
+}
+
 fun createTicket(state: BookState, kind: String, cents: Int, phone: String, name: String, now: Long): Result<Pair<BookState, WalletTicket>> {
     return Result.failure(IllegalArgumentException("El código solo se crea en el teléfono de la manicura."))
 }
@@ -573,7 +588,7 @@ fun redeemTicket(state: BookState, raw: String, expected: String, phone: String,
 
 fun whenLabel(at: Long, today: LocalDate): String {
     val dateTime = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(at), ZoneId.systemDefault())
-    val hm = dateTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val hm = clockLabel("%02d:%02d".format(dateTime.hour, dateTime.minute))
     val key = dateKey(dateTime.toLocalDate())
     return when (key) {
         dateKey(today) -> "Hoy $hm"
@@ -598,10 +613,10 @@ fun seed(now: LocalDateTime = LocalDateTime.now()): BookState {
     val later = nextWork(3)
     val laterKey = if (dateKey(later) == dateKey(soon)) dateKey(nextWork(5)) else dateKey(later)
     val appointments = mutableListOf(
-        Appointment("seed-elena-past", dateKey(now.toLocalDate().minusDays(1)), "15:00", "Elena Ruiz", "2145550148", "clasica", true, "booked", createdEarly - 24 * Hour),
-        Appointment("seed-elena-soon", dateKey(soon), "11:00", "Elena Ruiz", "2145550148", "clasica", false, "booked", createdEarly),
-        Appointment("seed-marisol-soon", dateKey(soon), "16:00", "Marisol Vega", "9725550172", "art", true, "booked", createdEarly),
-        Appointment("seed-elena-later", laterKey, "12:00", "Elena Ruiz", "2145550148", "cuidado", false, "booked", createdEarly),
+        Appointment("seed-elena-past", dateKey(now.toLocalDate().minusDays(1)), "15:00", "Elena Ruiz", "2145550148", "acrilicas", true, "booked", createdEarly - 24 * Hour),
+        Appointment("seed-elena-soon", dateKey(soon), "11:00", "Elena Ruiz", "2145550148", "acrilicas", false, "booked", createdEarly),
+        Appointment("seed-marisol-soon", dateKey(soon), "16:00", "Marisol Vega", "9725550172", "gel", true, "booked", createdEarly),
+        Appointment("seed-elena-later", laterKey, "12:00", "Elena Ruiz", "2145550148", "rubber", false, "booked", createdEarly),
     )
     if (settings.workDays.contains(jsDay(now.toLocalDate()))) {
         val nowMin = now.hour * 60 + now.minute
