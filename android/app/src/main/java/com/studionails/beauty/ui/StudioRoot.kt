@@ -217,8 +217,7 @@ private fun HomeScreen(vm: StudioViewModel) {
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable { vm.open(Screen.Citas(service.id)) },
                 ) {
-                    StudioPhoto(service.photo, Modifier.fillMaxWidth().height(140.dp), service.name)
-                    Text(service.name, fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(12.dp))
+                    StudioPhoto(service.photo, Modifier.fillMaxWidth().height(148.dp), service.name)
                 }
             }
         }
@@ -303,7 +302,7 @@ private fun HoursScreen(vm: StudioViewModel) {
     var draft by remember { mutableStateOf(vm.book.settings) }
     val starts = listOf(8, 9, 10, 11, 12, 13).map { it * 60 }
     val ends = listOf(14, 15, 16, 17, 18, 19, 20, 21, 22).map { it * 60 }
-    val lengths = listOf(60, 90, 120, 150, 180, 240)
+    val lengths = listOf(60, 90, 120, 150, 180, 210, 240)
     val letters = listOf("D", "L", "M", "X", "J", "V", "S")
     val valid = draft.endMin > draft.startMin && draft.workDays.isNotEmpty() && slotTimes(draft).isNotEmpty()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -405,9 +404,7 @@ private fun PairStudioScreen(vm: StudioViewModel) {
         vm.linkStudio(parsed.first, parsed.second)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        ScreenTitle("Vincular estudio") {
-            if (vm.book.studioId.isNotBlank()) vm.open(Screen.Home) else vm.open(Screen.Gate)
-        }
+        ScreenTitle("Vincular estudio") { vm.open(Screen.Settings) }
         Text(
             "Escanea el código QR que genera la manicura en Ajustes.",
             color = Soft,
@@ -457,6 +454,57 @@ private fun ShareLinkScreen(vm: StudioViewModel) {
     }
 }
 
+
+@Composable
+private fun HistoryScreen(vm: StudioViewModel) {
+    val book = vm.book
+    val role = book.mode ?: Role.client
+    val now = System.currentTimeMillis()
+    val source = if (role == Role.client) {
+        book.appointments.filter { phoneKey(it.phone) == phoneKey(book.clientPhone) }
+    } else {
+        book.appointments
+    }
+    val rows = source
+        .filter { it.status == "cancelled" || stamp(it.date, it.time) + appointmentMinutes(book, it) * 60_000L < now }
+        .sortedByDescending { stamp(it.date, it.time) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text("Historial", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
+        if (rows.isEmpty()) {
+            Text("Todavía no hay citas pasadas.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
+        }
+        rows.forEach { item ->
+            Column(
+                Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(16.dp),
+            ) {
+                Text(serviceById(item.serviceId)?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
+                Text("${item.name} · ${longDate(item.date)} · ${clockLabel(item.time)}", color = Soft, fontFamily = Sans)
+                Text(
+                    when {
+                        item.status == "cancelled" -> "Cancelada"
+                        item.paid -> "Pagada"
+                        else -> "Completada"
+                    },
+                    color = Soft,
+                    fontFamily = Sans,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    "Eliminar",
+                    color = Soft,
+                    fontFamily = Sans,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 12.dp).clickable {
+                        vm.commit(deleteHistoryItem(book, item.id))
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
 @Composable
 private fun ClientsScreen(vm: StudioViewModel) {
     val book = vm.book
@@ -496,7 +544,6 @@ private fun ServicesScreen(vm: StudioViewModel) {
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable { vm.open(Screen.Citas(service.id)) },
             ) {
                 StudioPhoto(service.photo, Modifier.fillMaxWidth().height(180.dp), service.name)
-                Text(service.name, fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(16.dp))
             }
         }
         Spacer(Modifier.height(24.dp))
