@@ -415,7 +415,7 @@ private fun encodeQr(value: String): Bitmap {
     val bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
     for (x in 0 until 640) {
         for (y in 0 until 640) {
-            bitmap.setPixel(x, y, if (matrix.get(x, y)) AndroidColor.parseColor("#6D4638") else AndroidColor.parseColor("#FBF6F1"))
+            bitmap.setPixel(x, y, if (matrix.get(x, y)) AndroidColor.parseColor("#2B1812") else AndroidColor.parseColor("#FBF6F1"))
         }
     }
     return bitmap

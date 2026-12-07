@@ -1,7 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.StudioNails" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#F7F1EB</item>
-        <item name="android:navigationBarColor">#F7F1EB</item>
-        <item name="android:windowBackground">#F7F1EB</item>
+        <item name="android:statusBarColor">#F5EBE1</item>
+        <item name="android:navigationBarColor">#F5EBE1</item>
+        <item name="android:windowBackground">#F5EBE1</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

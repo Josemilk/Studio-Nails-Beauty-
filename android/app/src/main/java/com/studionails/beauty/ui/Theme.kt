@@ -12,16 +12,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.studionails.beauty.R
 
-val Paper = Color(0xFFF3E4D7)
-val PaperDeep = Color(0xFFE8D0BC)
-val Card = Color(0xFFFFF8F2)
-val Ink = Color(0xFF4A2C22)
-val Soft = Color(0xFF8B5A45)
-val Faint = Color(0xFFB07A64)
-val Line = Color(0xFFE0C4B0)
+/**
+ * Paleta de estudio: terracota como acento, marfil cálido de fondo,
+ * espresso para contraste y champagne como tono secundario.
+ */
+val Paper = Color(0xFFF5EBE1)
+val PaperDeep = Color(0xFFE5D3C2)
+val Card = Color(0xFFFFFCF9)
+val Ink = Color(0xFF2B1812)
+val Soft = Color(0xFF6F4A3C)
+val Faint = Color(0xFFA88B7C)
+val Line = Color(0xFFD9C5B5)
 val Accent = Color(0xFFC45C3A)
-val Peach = Color(0xFFF2C4A8)
-val OnAccent = Color(0xFFFFF8F4)
+val AccentDeep = Color(0xFF9E4A2F)
+val Peach = Color(0xFFEDCDB8)
+val Champagne = Color(0xFFB8956A)
+val Sage = Color(0xFF7A8B73)
+val OnAccent = Color(0xFFFFF9F5)
 
 val Display = FontFamily(Font(R.font.fraunces))
 val Sans = FontFamily(Font(R.font.sourcesans3))
@@ -29,12 +36,22 @@ val Sans = FontFamily(Font(R.font.sourcesans3))
 private val Scheme = lightColorScheme(
     primary = Accent,
     onPrimary = OnAccent,
+    primaryContainer = Peach,
+    onPrimaryContainer = Ink,
+    secondary = Champagne,
+    onSecondary = OnAccent,
+    secondaryContainer = Color(0xFFF0E4D0),
+    onSecondaryContainer = Ink,
+    tertiary = Sage,
+    onTertiary = OnAccent,
     background = Paper,
     onBackground = Ink,
     surface = Card,
     onSurface = Ink,
-    surfaceVariant = Peach,
+    surfaceVariant = PaperDeep,
+    onSurfaceVariant = Soft,
     outline = Line,
+    outlineVariant = Color(0xFFE8D8CA),
 )
 
 private val Type = Typography(

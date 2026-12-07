@@ -1,4 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ink">#6D4638</color>
-    <color name="paper">#F7F1EB</color>
+    <color name="ink">#2B1812</color>
+    <color name="paper">#F5EBE1</color>
+    <color name="accent">#C45C3A</color>
+    <color name="champagne">#B8956A</color>
+    <color name="card">#FFFCF9</color>
 </resources>

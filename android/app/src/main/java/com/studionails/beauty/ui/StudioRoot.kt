@@ -377,7 +377,7 @@ private fun BottomNav(role: Role?, tab: String, badge: Int, onTab: (String) -> U
         add(Triple("history", "Historial", Icons.Outlined.History))
     }
     Row(
-        modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
+        modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Card).border(1.dp, Champagne.copy(alpha = 0.45f), RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         items.forEach { (id, label, icon) ->
@@ -561,7 +561,7 @@ private fun encodeLinkQr(value: String): Bitmap {
     val bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
     for (x in 0 until 640) {
         for (y in 0 until 640) {
-            bitmap.setPixel(x, y, if (matrix.get(x, y)) AndroidColor.parseColor("#4A2C22") else AndroidColor.parseColor("#FFF8F2"))
+            bitmap.setPixel(x, y, if (matrix.get(x, y)) AndroidColor.parseColor("#2B1812") else AndroidColor.parseColor("#FFFCF9"))
         }
     }
     return bitmap
