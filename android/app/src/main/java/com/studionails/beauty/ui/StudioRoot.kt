@@ -1,5 +1,6 @@
-import androidx.activity.compose.BackHandler
 package com.studionails.beauty.ui
+
+import androidx.activity.compose.BackHandler
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
