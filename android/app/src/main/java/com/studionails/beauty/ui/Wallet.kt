@@ -365,12 +365,30 @@ fun ClientScreen(vm: StudioViewModel, id: String) {
         MoveList("Movimientos", moves.map { it.kind to it }, LocalDate.now(), "Esta ficha todavía no tiene movimientos.")
         Spacer(Modifier.height(24.dp))
         if (confirming) {
-            ButtonInk("Confirmar y eliminar") {
-                vm.commit(removeClient(book, client.id))
-                vm.open(Screen.Wallet)
+            androidx.compose.material3.Button(
+                onClick = {
+                    vm.commit(removeClient(book, client.id))
+                    vm.open(Screen.Clients)
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = Card,
+                    contentColor = Accent,
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
+            ) {
+                Text("Eliminar", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = Accent)
             }
         } else {
-            Text("Eliminar ficha", modifier = Modifier.clickable { confirming = true }, color = Soft, fontFamily = Sans)
+            androidx.compose.material3.OutlinedButton(
+                onClick = { confirming = true },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+            ) {
+                Text("Eliminar ficha", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Soft)
+            }
         }
     }
 }
@@ -381,18 +399,18 @@ fun AddClientScreen(vm: StudioViewModel) {
     var phone by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        ScreenTitle("Nueva clienta") { vm.open(Screen.Wallet) }
+        ScreenTitle("Nueva clienta") { vm.open(Screen.Clients) }
         Spacer(Modifier.height(20.dp))
         PaperField("Nombre", name, { name = it })
         Spacer(Modifier.height(12.dp))
-        PaperField("Teléfono", phone, { phone = it }, KeyboardType.Phone)
+        PaperField("Teléfono (+53)", phone, { phone = it }, KeyboardType.Phone)
         if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Guardar ficha") {
             val result = addClient(vm.book, name, phone)
             result.onSuccess {
                 vm.commit(it)
-                vm.open(Screen.Wallet)
+                vm.open(Screen.Clients)
             }.onFailure { error = it.message ?: "No se pudo guardar." }
         }
     }

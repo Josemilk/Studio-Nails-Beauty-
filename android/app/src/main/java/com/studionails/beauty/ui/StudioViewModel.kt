@@ -56,6 +56,7 @@ sealed interface Screen {
     data object PairStudio : Screen
     data object ShareLink : Screen
     data object Clients : Screen
+    data object Inbox : Screen
 }
 
 class StudioViewModel(app: Application) : AndroidViewModel(app) {
@@ -81,6 +82,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var flash by mutableStateOf("")
         private set
+    private val backStack = mutableListOf<Screen>()
+    var celebrate by mutableStateOf(false)
+        private set
 
     init {
         deskOpen = book.mode == Role.manicurist
@@ -98,11 +102,43 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     fun deskUrl() = server.url()
 
     fun open(next: Screen) {
+        if (next != screen && screen !is Screen.Gate) {
+            backStack.add(screen)
+            if (backStack.size > 40) backStack.removeAt(0)
+        }
         screen = next
+    }
+
+    fun goBack(): Boolean {
+        if (backStack.isNotEmpty()) {
+            screen = backStack.removeAt(backStack.lastIndex)
+            return true
+        }
+        if (book.mode != null && screen !is Screen.Home && screen !is Screen.Gate) {
+            screen = Screen.Home
+            return true
+        }
+        return false
     }
 
     fun clearFlash() {
         flash = ""
+    }
+
+    fun clearCelebrate() {
+        celebrate = false
+    }
+
+    fun clearInbox() {
+        persist(com.studionails.beauty.model.clearInbox(book), publish = false)
+    }
+
+    fun markInboxRead(id: String) {
+        persist(com.studionails.beauty.model.markNoticeRead(book, id), publish = false)
+    }
+
+    private fun notice(title: String, body: String) {
+        persist(com.studionails.beauty.model.pushNotice(book, title, body), publish = false)
     }
 
     fun commit(next: BookState, publish: Boolean = true) {
@@ -143,7 +179,8 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         mesh.connect(next.studioId, next.deviceId)
         mesh.publishHello(next.studioId, helloJson(next.deviceId, next.clientName, next.clientPhone, "client"))
         screen = Screen.Home
-        flash = "Vinculada a ${next.settings.studioName}. Esperando la libreta…"
+        flash = "Vinculación exitosa"
+        notice("Vinculación exitosa", "Quedaste vinculada a ${next.settings.studioName.ifBlank { "el estudio" }}.")
     }
 
     /** Agenda una cita: host la aplica ya; clienta la envía por internet. */
@@ -151,6 +188,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         if (book.mode == Role.manicurist) {
             book(book, input).onSuccess {
                 persist(it.copy(revision = book.revision + 1), publish = true)
+                notice("Nueva cita", "${input.name} · ${input.date} ${input.time}")
                 onDone("")
             }.onFailure { onDone(it.message ?: "No se pudo agendar.") }
             return
@@ -164,7 +202,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             date = input.date,
             time = input.time,
             name = input.name.trim(),
-            phone = com.studionails.beauty.model.digits(input.phone),
+            phone = com.studionails.beauty.model.phoneKey(input.phone),
             serviceId = input.serviceId,
             paid = false,
             status = "booked",
@@ -182,7 +220,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         val next = book.copy(pendingOps = (book.pendingOps + opId).distinct())
         persist(next, publish = false)
         mesh.publishOps(book.studioId, payload)
-        flash = if (meshOnline) "Cita enviada. Esperando confirmación de la manicura…" else "Sin red ahora. Se enviará al reconectar."
+        celebrate = true
+        flash = "Cita agendada"
+        notice("Cita agendada", "Tu cita del ${input.date} a las ${input.time} quedó registrada.")
         onDone("")
         // Reintento breve si aún no conectó
         if (!meshOnline) {
@@ -315,7 +355,8 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         val next = com.studionails.beauty.model.upsertLinkedClient(book, name, phone)
         if (next.clients != book.clients) {
             persist(next.copy(revision = book.revision + 1), publish = true)
-            flash = "Clienta vinculada: ${name.ifBlank { "sin nombre" }}"
+            flash = "Clienta vinculada"
+            notice("Clienta vinculada", "${name.ifBlank { "Nueva clienta" }} se unió al estudio.")
         } else {
             publishSnapshot(book)
         }
@@ -331,6 +372,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         if (next.revision != book.revision) {
             persist(next, publish = true)
             flash = "Agenda actualizada desde una clienta."
+            notice("Nueva cita", "Una clienta agendó o canceló un turno.")
         }
     }
 

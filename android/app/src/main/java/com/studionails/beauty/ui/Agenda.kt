@@ -405,7 +405,7 @@ private fun BookFields(
         Spacer(Modifier.height(12.dp))
         PaperField("Nombre", name, onName)
         Spacer(Modifier.height(8.dp))
-        PaperField("Teléfono", phone, onPhone, KeyboardType.Phone)
+        PaperField("Teléfono (+53)", phone, onPhone, KeyboardType.Phone)
         if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(12.dp))
         PrimaryButton(action, onClick = onSubmit)
@@ -432,7 +432,7 @@ fun DetailScreen(vm: StudioViewModel, id: String, back: String) {
         Text(clockLabel(cita.time), fontFamily = Display, fontSize = 48.sp, modifier = Modifier.padding(top = 20.dp))
         Text(longDate(cita.date), fontFamily = Sans, fontSize = 18.sp)
         if (role == Role.manicurist) {
-            Text("${service?.name ?: "Cita"} · ${prettyPhone(cita.phone)} · $${service?.price ?: 0}", color = Soft, fontFamily = Sans)
+            Text("${service?.name ?: "Cita"} · ${prettyPhone(cita.phone)}", color = Soft, fontFamily = Sans)
             Spacer(Modifier.height(20.dp))
             ContactRow(Icons.Outlined.Phone, "Llamar") { openLink(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:+${dialNumber(cita.phone)}"))) }
             ContactRow(Icons.Outlined.Message, "Mensaje") {

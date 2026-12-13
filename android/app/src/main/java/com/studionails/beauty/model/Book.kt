@@ -13,8 +13,8 @@ enum class Role { manicurist, client }
 
 data class Settings(
     val code: String = "MESA",
-    val ownerName: String = "Ana",
-    val ownerPhone: String = "2145550100",
+    val ownerName: String = "",
+    val ownerPhone: String = "",
     val studioName: String = "Studio Nails & Beauty",
     val workDays: List<Int> = listOf(2, 3, 4, 5, 6),
     val startMin: Int = 10 * 60,
@@ -32,11 +32,11 @@ data class Service(
 )
 
 val Services = listOf(
-    Service("acrilicas", "Acrílicas", "2 h", 120, 55, "acrilicas.jpg"),
-    Service("poligel", "Poligel", "2 h", 120, 50, "poligel.jpg"),
-    Service("gel", "Uñas de gel", "1 h 30", 90, 45, "gel.jpg"),
-    Service("softgel", "Softgel", "1 h 30", 90, 48, "softgel.jpg"),
-    Service("rubber", "Base rubber", "1 h", 60, 35, "rubber.jpg"),
+    Service("acrilicas", "Acrílicas", "2 h", 120, 0, "acrilicas.jpg"),
+    Service("poligel", "Poligel", "2 h", 120, 0, "poligel.jpg"),
+    Service("gel", "Uñas de gel", "1 h 30", 90, 0, "gel.jpg"),
+    Service("softgel", "Softgel", "1 h 30", 90, 0, "softgel.jpg"),
+    Service("rubber", "Base rubber", "1 h", 60, 0, "rubber.jpg"),
 )
 
 fun serviceById(id: String?) = Services.find { it.id == id }
@@ -83,6 +83,14 @@ data class WalletMove(
     val requestId: String = "",
 )
 
+data class AppNotice(
+    val id: String,
+    val title: String,
+    val body: String,
+    val at: Long,
+    val read: Boolean = false,
+)
+
 data class HeldRedeem(
     val requestId: String,
     val id: String,
@@ -109,10 +117,11 @@ data class BookState(
     val settings: Settings = Settings(),
     val appointments: List<Appointment> = emptyList(),
     val readIds: List<String> = emptyList(),
+    val inbox: List<AppNotice> = emptyList(),
     val blocked: List<String> = emptyList(),
     val closedSlots: List<String> = emptyList(),
-    val clientName: String = "Elena Ruiz",
-    val clientPhone: String = "2145550148",
+    val clientName: String = "",
+    val clientPhone: String = "",
     val clients: List<StudioClient> = emptyList(),
     val tickets: List<WalletTicket> = emptyList(),
     val moves: List<WalletMove> = emptyList(),
@@ -141,14 +150,18 @@ private val random = SecureRandom()
 fun digits(phone: String) = phone.filter { it.isDigit() }
 
 fun phoneKey(phone: String): String {
-    val raw = digits(phone)
-    return if (raw.length == 11 && raw.startsWith("1")) raw.drop(1) else raw
+    var raw = digits(phone)
+    // Cuba: +53 + 8 dígitos. Normalizamos a 53XXXXXXXX.
+    if (raw.length == 8) raw = "53$raw"
+    if (raw.length == 10 && raw.startsWith("53")) return raw
+    if (raw.length == 11 && raw.startsWith("1")) raw = raw.drop(1)
+    return raw
 }
 
 fun samePhone(a: String, b: String): Boolean {
     val left = phoneKey(a)
     val right = phoneKey(b)
-    return left.length >= 10 && left == right
+    return left.length >= 8 && left == right
 }
 
 fun newStudioId(): String {
@@ -190,15 +203,28 @@ fun isHost(state: BookState) = state.mode == Role.manicurist && state.studioId.i
 
 
 fun prettyPhone(phone: String): String {
-    val raw = digits(phone)
-    val n = if (raw.length == 11 && raw.startsWith("1")) raw.drop(1) else raw
-    if (n.length != 10) return phone.trim()
-    return "(${n.take(3)}) ${n.substring(3, 6)} ${n.substring(6)}"
+    val key = phoneKey(phone)
+    val local = when {
+        key.length == 10 && key.startsWith("53") -> key.drop(2)
+        key.length == 8 -> key
+        else -> digits(phone)
+    }
+    if (local.length != 8) return phone.trim().ifBlank { "" }
+    return "+53 $local"
 }
 
 fun dialNumber(phone: String): String {
-    val d = digits(phone)
-    return if (d.length == 10) "1$d" else d
+    val key = phoneKey(phone)
+    return when {
+        key.length == 10 && key.startsWith("53") -> key
+        key.length == 8 -> "53$key"
+        else -> digits(phone)
+    }
+}
+
+fun isValidCubaPhone(phone: String): Boolean {
+    val key = phoneKey(phone)
+    return key.length == 10 && key.startsWith("53")
 }
 
 fun pad(n: Int) = n.toString().padStart(2, '0')
@@ -410,22 +436,23 @@ fun saveProfile(state: BookState, role: Role, name: String, phone: String): Resu
     val cleanName = name.trim()
     val cleanPhone = digits(phone)
     if (cleanName.length < 2) return Result.failure(IllegalArgumentException("Escribe el nombre."))
-    if (cleanPhone.length < 10 || cleanPhone.length > 15) return Result.failure(IllegalArgumentException("El teléfono necesita 10 dígitos."))
+    if (!isValidCubaPhone(phone)) return Result.failure(IllegalArgumentException("Usa el formato +53 seguido de 8 dígitos."))
+    val normalized = phoneKey(phone)
     if (role == Role.client) {
-        val prev = digits(state.clientPhone)
+        val prev = phoneKey(state.clientPhone)
         return Result.success(
             state.copy(
                 clientName = cleanName,
-                clientPhone = cleanPhone,
+                clientPhone = normalized,
                 appointments = state.appointments.map { appointment ->
-                    if (prev.isNotEmpty() && digits(appointment.phone) == prev && appointment.status == "booked") {
-                        appointment.copy(name = cleanName, phone = cleanPhone)
+                    if (prev.isNotEmpty() && phoneKey(appointment.phone) == prev && appointment.status == "booked") {
+                        appointment.copy(name = cleanName, phone = normalized)
                     } else appointment
                 },
             ),
         )
     }
-    return Result.success(state.copy(settings = state.settings.copy(ownerName = cleanName, ownerPhone = cleanPhone)))
+    return Result.success(state.copy(settings = state.settings.copy(ownerName = cleanName, ownerPhone = normalized)))
 }
 
 fun clientAppointments(state: BookState): List<Appointment> {
@@ -557,12 +584,26 @@ fun addClient(state: BookState, name: String, phone: String): Result<BookState> 
     val cleanName = name.trim()
     val cleanPhone = phoneKey(phone)
     if (cleanName.length < 2) return Result.failure(IllegalArgumentException("Escribe el nombre."))
-    if (cleanPhone.length < 10 || cleanPhone.length > 15) return Result.failure(IllegalArgumentException("El teléfono necesita 10 dígitos."))
+    if (!isValidCubaPhone(phone)) return Result.failure(IllegalArgumentException("Usa el formato +53 seguido de 8 dígitos."))
     if (state.clients.any { phoneKey(it.phone) == cleanPhone }) return Result.failure(IllegalArgumentException("Esa clienta ya está en la lista."))
-    return Result.success(state.copy(clients = state.clients + StudioClient(makeId(), cleanName, cleanPhone)))
+    return Result.success(state.copy(clients = state.clients + StudioClient(makeId(), cleanName, phoneKey(phone))))
 }
 
 fun removeClient(state: BookState, id: String) = state.copy(clients = state.clients.filter { it.id != id })
+
+fun pushNotice(state: BookState, title: String, body: String, now: Long = System.currentTimeMillis()): BookState {
+    val item = AppNotice("n$now-${state.inbox.size}", title, body, now, read = false)
+    return state.copy(inbox = listOf(item) + state.inbox.take(49))
+}
+
+fun markNoticeRead(state: BookState, id: String): BookState =
+    state.copy(inbox = state.inbox.map { if (it.id == id) it.copy(read = true) else it })
+
+fun clearInbox(state: BookState): BookState = state.copy(inbox = emptyList())
+
+fun unreadInbox(state: BookState) = state.inbox.count { !it.read }
+
+
 
 fun deleteHistoryItem(state: BookState, id: String) = state.copy(appointments = state.appointments.filter { it.id != id })
 
@@ -598,53 +639,12 @@ fun whenLabel(at: Long, today: LocalDate): String {
 }
 
 fun seed(now: LocalDateTime = LocalDateTime.now()): BookState {
-    val settings = Settings()
-    val zone = ZoneId.systemDefault()
-    val createdEarly = now.minusDays(1).withHour(9).withMinute(0).atZone(zone).toInstant().toEpochMilli()
-    fun nextWork(offset: Long): LocalDate {
-        var day = now.toLocalDate().plusDays(offset)
-        repeat(21) {
-            if (settings.workDays.contains(jsDay(day))) return day
-            day = day.plusDays(1)
-        }
-        return day
-    }
-    val soon = nextWork(1)
-    val later = nextWork(3)
-    val laterKey = if (dateKey(later) == dateKey(soon)) dateKey(nextWork(5)) else dateKey(later)
-    val appointments = mutableListOf(
-        Appointment("seed-elena-past", dateKey(now.toLocalDate().minusDays(1)), "15:00", "Elena Ruiz", "2145550148", "acrilicas", true, "booked", createdEarly - 24 * Hour),
-        Appointment("seed-elena-soon", dateKey(soon), "11:00", "Elena Ruiz", "2145550148", "acrilicas", false, "booked", createdEarly),
-        Appointment("seed-marisol-soon", dateKey(soon), "16:00", "Marisol Vega", "9725550172", "gel", true, "booked", createdEarly),
-        Appointment("seed-elena-later", laterKey, "12:00", "Elena Ruiz", "2145550148", "rubber", false, "booked", createdEarly),
-    )
-    if (settings.workDays.contains(jsDay(now.toLocalDate()))) {
-        val nowMin = now.hour * 60 + now.minute
-        val near = slotTimes(settings).minByOrNull { time ->
-            val delta = timeToMinutes(time) - nowMin
-            when {
-                delta in 15..100 -> delta
-                delta in -50..-5 -> 200 + abs(delta)
-                else -> Int.MAX_VALUE
-            }
-        }
-        if (near != null && timeToMinutes(near).let { delta ->
-                val d = delta - nowMin
-                d in 15..100 || d in -50..-5
-            }
-        ) {
-            appointments += Appointment("seed-elena-near", dateKey(now.toLocalDate()), near, "Elena Ruiz", "2145550148", "gel", false, "booked", createdEarly)
-        }
-    }
     return BookState(
-        settings = settings,
-        appointments = appointments,
-        clientName = "Elena Ruiz",
-        clientPhone = "2145550148",
-        clients = listOf(
-            StudioClient("elena", "Elena Ruiz", "2145550148"),
-            StudioClient("marisol", "Marisol Vega", "9725550172"),
-        ),
+        settings = Settings(),
+        appointments = emptyList(),
+        clients = emptyList(),
+        clientName = "",
+        clientPhone = "",
     )
 }
 
@@ -687,6 +687,7 @@ fun BookState.toJson(): String {
         }
     })
     root.put("readIds", JSONArray(readIds))
+    root.put("inbox", JSONArray().apply { inbox.forEach { put(JSONObject().apply { put("id", it.id); put("title", it.title); put("body", it.body); put("at", it.at); put("read", it.read) }) })
     root.put("blocked", JSONArray(blocked))
     root.put("closedSlots", JSONArray(closedSlots))
     root.put("clients", JSONArray().apply {
@@ -774,10 +775,11 @@ fun parseBook(raw: String): BookState {
             )
         },
         readIds = root.optJSONArray("readIds").toStringList(),
+        inbox = root.optJSONArray("inbox").toNoticeList(),
         blocked = root.optJSONArray("blocked").toStringList(),
         closedSlots = root.optJSONArray("closedSlots").toStringList(),
-        clientName = root.optString("clientName", "Elena Ruiz"),
-        clientPhone = root.optString("clientPhone", "2145550148"),
+        clientName = root.optString("clientName", ""),
+        clientPhone = root.optString("clientPhone", ""),
         clients = root.optJSONArray("clients").toList { item ->
             StudioClient(item.getString("id"), item.optString("name"), digits(item.optString("phone")))
         }.filter { it.name.isNotBlank() && it.phone.isNotBlank() },
@@ -841,7 +843,15 @@ private fun String.toRole() = when (this) {
     else -> null
 }
 
-private fun JSONArray?.toStringList(): List<String> {
+private fun JSONArray?.toNoticeList(): List<AppNotice> {
+    if (this == null) return emptyList()
+    return (0 until length()).mapNotNull { i ->
+        val o = optJSONObject(i) ?: return@mapNotNull null
+        AppNotice(o.optString("id"), o.optString("title"), o.optString("body"), o.optLong("at"), o.optBoolean("read", false))
+    }
+}
+
+fun JSONArray?.toStringList(): List<String> {
     if (this == null) return emptyList()
     return (0 until length()).map { getString(it) }
 }

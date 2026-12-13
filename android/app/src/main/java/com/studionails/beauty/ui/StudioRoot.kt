@@ -1,3 +1,4 @@
+import androidx.activity.compose.BackHandler
 package com.studionails.beauty.ui
 
 import android.graphics.Bitmap
@@ -27,8 +28,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.studionails.beauty.model.Role
@@ -62,6 +66,7 @@ import com.studionails.beauty.model.Services
 import com.studionails.beauty.model.appointmentMinutes
 import com.studionails.beauty.model.clockLabel
 import com.studionails.beauty.model.deleteHistoryItem
+import com.studionails.beauty.model.unreadInbox
 import com.studionails.beauty.model.phoneKey
 import com.studionails.beauty.model.linkQrPayload
 import com.studionails.beauty.model.parseLinkQr
@@ -90,6 +95,12 @@ fun StudioRoot(vm: StudioViewModel) {
     val role = vm.book.mode
     val showNav = screen is Screen.Home || screen is Screen.Citas || screen is Screen.Wallet || screen is Screen.History || screen is Screen.Clients
     Box(Modifier.fillMaxSize().background(Paper), contentAlignment = Alignment.TopCenter) {
+        if (vm.celebrate) {
+            ConfettiOverlay { vm.clearCelebrate() }
+        }
+        if (vm.flash.isNotBlank()) {
+            // floating toast already shown on home; keep global soft banner
+        }
         Column(Modifier.widthIn(max = 520.dp).fillMaxHeight().statusBarsPadding()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (screen) {
@@ -213,17 +224,19 @@ private fun HomeScreen(vm: StudioViewModel) {
                 Text(notice.body, fontFamily = Sans, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Row(Modifier.padding(top = 28.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Text("Servicios", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            Text("Ver todo", modifier = Modifier.clickable { vm.open(Screen.Services) }, fontFamily = Sans, fontSize = 16.sp, color = Soft)
-        }
+        Text("Servicios", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 28.dp))
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            cards.take(2).forEach { service ->
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Services.forEach { service ->
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable { vm.open(Screen.Citas(service.id)) },
+                    Modifier.width(168.dp).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable {
+                        vm.open(Screen.Citas(service.id))
+                    },
                 ) {
-                    StudioPhoto(service.photo, Modifier.fillMaxWidth().height(148.dp), service.name)
+                    StudioPhoto(service.photo, Modifier.fillMaxWidth().height(200.dp), service.name)
                 }
             }
         }
@@ -280,7 +293,7 @@ private fun SettingsScreen(vm: StudioViewModel) {
         Spacer(Modifier.height(20.dp))
         PaperField("Nombre", name, { name = it })
         Spacer(Modifier.height(12.dp))
-        PaperField("Teléfono", phone, { phone = it }, KeyboardType.Phone)
+        PaperField("Teléfono (+53)", phone, { phone = it }, KeyboardType.Phone)
         if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Guardar") {
@@ -511,6 +524,34 @@ private fun HistoryScreen(vm: StudioViewModel) {
     }
 }
 
+
+@Composable
+private fun InboxScreen(vm: StudioViewModel) {
+    val book = vm.book
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Notificaciones", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
+            if (book.inbox.isNotEmpty()) {
+                Text("Vaciar", color = Soft, fontFamily = Sans, modifier = Modifier.clickable { vm.clearInbox() })
+            }
+        }
+        if (book.inbox.isEmpty()) {
+            Text("No hay notificaciones.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
+        }
+        book.inbox.forEach { item ->
+            Column(
+                Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (item.read) Card else Peach).border(1.dp, Line, RoundedCornerShape(20.dp)).clickable {
+                    vm.markInboxRead(item.id)
+                }.padding(16.dp),
+            ) {
+                Text(item.title, fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
+                Text(item.body, color = Soft, fontFamily = Sans, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
 @Composable
 private fun ClientsScreen(vm: StudioViewModel) {
     val book = vm.book
@@ -577,3 +618,40 @@ private fun slotLengthLabel(mins: Int): String {
     }
 }
 
+
+
+@Composable
+private fun ConfettiOverlay(onDone: () -> Unit) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        try {
+            val vibrator = context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vibrator?.vibrate(android.os.VibrationEffect.createOneShot(45, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(45)
+            }
+        } catch (_: Exception) {
+        }
+        kotlinx.coroutines.delay(1800)
+        onDone()
+    }
+    val colors = listOf(Accent, Champagne, Peach, Sage, Ink)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("¡Listo!", fontFamily = Display, fontSize = 40.sp, color = Accent)
+            Text("Cita agendada", color = Soft, fontFamily = Sans)
+        }
+        // confeti simple como puntos
+        colors.forEachIndexed { i, c ->
+            Box(
+                Modifier
+                    .padding(start = ((i * 37) % 160).dp, top = ((i * 53) % 220).dp)
+                    .size((10 + i * 2).dp)
+                    .clip(RoundedCornerShape(100))
+                    .background(c.copy(alpha = 0.85f)),
+            )
+        }
+    }
+}
