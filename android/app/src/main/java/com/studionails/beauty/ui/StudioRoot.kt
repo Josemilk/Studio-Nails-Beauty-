@@ -122,6 +122,7 @@ fun StudioRoot(vm: StudioViewModel) {
                     Screen.PairStudio -> PairStudioScreen(vm)
                     Screen.ShareLink -> ShareLinkScreen(vm)
                     Screen.Clients -> ClientsScreen(vm)
+                    Screen.Inbox -> InboxScreen(vm)
                 }
             }
             if (showNav) {
