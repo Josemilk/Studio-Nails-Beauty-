@@ -629,7 +629,7 @@ fun redeemTicket(state: BookState, raw: String, expected: String, phone: String,
 
 fun whenLabel(at: Long, today: LocalDate): String {
     val dateTime = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(at), ZoneId.systemDefault())
-    val hm = clockLabel("%02d:%02d".format(dateTime.hour, dateTime.minute))
+    val hm = clockLabel(pad(dateTime.hour) + ":" + pad(dateTime.minute))
     val key = dateKey(dateTime.toLocalDate())
     return when (key) {
         dateKey(today) -> "Hoy $hm"
@@ -687,7 +687,17 @@ fun BookState.toJson(): String {
         }
     })
     root.put("readIds", JSONArray(readIds))
-    root.put("inbox", JSONArray().apply { inbox.forEach { put(JSONObject().apply { put("id", it.id); put("title", it.title); put("body", it.body); put("at", it.at); put("read", it.read) }) })
+    root.put("inbox", JSONArray().apply {
+        inbox.forEach { note ->
+            put(JSONObject().apply {
+                put("id", note.id)
+                put("title", note.title)
+                put("body", note.body)
+                put("at", note.at)
+                put("read", note.read)
+            })
+        }
+    })
     root.put("blocked", JSONArray(blocked))
     root.put("closedSlots", JSONArray(closedSlots))
     root.put("clients", JSONArray().apply {
@@ -747,9 +757,9 @@ fun parseBook(raw: String): BookState {
     val settingsJson = root.optJSONObject("settings") ?: JSONObject()
     val settings = Settings(
         code = settingsJson.optString("code", "MESA"),
-        ownerName = settingsJson.optString("ownerName", "Ana").ifBlank { "Ana" },
+        ownerName = settingsJson.optString("ownerName", ""),
         ownerPhone = settingsJson.optString("ownerPhone", ""),
-        studioName = "Studio Nails & Beauty",
+        studioName = settingsJson.optString("studioName", "Studio Nails & Beauty"),
         workDays = settingsJson.optJSONArray("workDays")?.toIntList() ?: listOf(2, 3, 4, 5, 6),
         startMin = settingsJson.optInt("startMin", 10 * 60),
         endMin = settingsJson.optInt("endMin", 20 * 60),
