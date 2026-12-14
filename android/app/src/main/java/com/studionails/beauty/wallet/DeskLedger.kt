@@ -55,6 +55,25 @@ class DeskLedger(context: Context) {
 
     fun isDesk(): Boolean = lock.withLock { db.isDesk() }
 
+    fun voidTicket(state: BookState, id: String): BookState = lock.withLock {
+        if (db.isDesk()) {
+            val w = db.writableDatabase
+            db.deleteTicket(w, id)
+            return state.copy(tickets = db.tickets(w), moves = db.moves(w))
+        }
+        return com.studionails.beauty.model.removeTicket(state, id)
+    }
+
+    fun voidMove(state: BookState, id: String): BookState = lock.withLock {
+        if (db.isDesk()) {
+            val w = db.writableDatabase
+            db.deleteMove(w, id)
+            return state.copy(tickets = db.tickets(w), moves = db.moves(w))
+        }
+        return com.studionails.beauty.model.removeMove(state, id)
+    }
+
+
     fun issue(state: BookState, kind: String, cents: Int, phone: String, name: String, now: Long): Result<Pair<BookState, WalletTicket>> = lock.withLock {
         if (state.mode != Role.manicurist) return Result.failure(IllegalArgumentException("Solo la manicura crea códigos."))
         if (cents <= 0) return Result.failure(IllegalArgumentException("Escribe un valor en dólares."))

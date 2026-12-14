@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,9 +42,47 @@ import androidx.compose.ui.unit.sp
 fun StudioPhoto(name: String, modifier: Modifier = Modifier, description: String? = null) {
     val context = LocalContext.current
     val bitmap = remember(name) {
-        context.assets.open("studio/$name").use { BitmapFactory.decodeStream(it) }.asImageBitmap()
+        try {
+            if (name.startsWith("file:")) {
+                val file = java.io.File(context.filesDir, "services/${name.removePrefix("file:")}")
+                android.graphics.BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+            } else {
+                context.assets.open("studio/$name").use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap()
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
-    Image(bitmap, description, modifier.clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+    if (bitmap != null) {
+        Image(bitmap, description, modifier.clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+    } else {
+        Box(modifier.clip(RoundedCornerShape(16.dp)).background(Peach), contentAlignment = Alignment.Center) {
+            Text(description ?: "Foto", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+        }
+    }
+}
+
+/** Campo de teléfono Cuba: el +53 es fijo; el usuario escribe solo 8 dígitos. */
+@Composable
+fun CubaPhoneField(value: String, onLocalDigits: (String) -> Unit, label: String = "Teléfono") {
+    val local = value.filter { it.isDigit() }.take(8)
+    OutlinedTextField(
+        value = local,
+        onValueChange = { raw ->
+            onLocalDigits(raw.filter { it.isDigit() }.take(8))
+        },
+        label = { Text(label) },
+        prefix = {
+            Text("+53  ", color = Soft, fontFamily = Sans, fontSize = 18.sp)
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        textStyle = MaterialBody,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        colors = fieldColors(),
+        placeholder = { Text("xxxxxxxx", color = Faint, fontFamily = Sans) },
+    )
 }
 
 @Composable

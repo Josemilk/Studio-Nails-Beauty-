@@ -67,6 +67,11 @@ import com.studionails.beauty.model.Services
 import com.studionails.beauty.model.appointmentMinutes
 import com.studionails.beauty.model.clockLabel
 import com.studionails.beauty.model.deleteHistoryItem
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Attachment
+import com.studionails.beauty.model.servicesOf
+import com.studionails.beauty.model.localDigits
+import com.studionails.beauty.model.addCustomService
 import com.studionails.beauty.model.unreadInbox
 import com.studionails.beauty.model.phoneKey
 import com.studionails.beauty.model.linkQrPayload
@@ -87,6 +92,10 @@ import java.time.LocalDate
 @Composable
 fun StudioRoot(vm: StudioViewModel) {
     val screen = vm.screen
+    val activity = LocalContext.current as? android.app.Activity
+    BackHandler {
+        if (!vm.goBack()) activity?.finish()
+    }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(vm.book.mode) {
         if (vm.book.mode != null && Build.VERSION.SDK_INT >= 33) {
@@ -123,6 +132,7 @@ fun StudioRoot(vm: StudioViewModel) {
                     Screen.ShareLink -> ShareLinkScreen(vm)
                     Screen.Clients -> ClientsScreen(vm)
                     Screen.Inbox -> InboxScreen(vm)
+                    Screen.AddService -> AddServiceScreen(vm)
                 }
             }
             if (showNav) {
@@ -199,7 +209,7 @@ private fun HomeScreen(vm: StudioViewModel) {
     val now = System.currentTimeMillis()
     val name = if (role == Role.client) book.clientName.trim().substringBefore(" ").ifBlank { "Ana" } else book.settings.ownerName
     val q = query.trim().lowercase()
-    val services = Services.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    val services = servicesOf(book).filter { q.isEmpty() || it.name.lowercase().contains(q) }
     val cards = if (q.isEmpty()) services.take(2) else services
     val people = if (role == Role.manicurist && q.isNotEmpty()) {
         book.appointments.filter { it.status == "booked" && it.name.lowercase().contains(q) }
@@ -209,8 +219,17 @@ private fun HomeScreen(vm: StudioViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Text("Hola, $name 👋", style = androidx.compose.material3.MaterialTheme.typography.displayLarge, modifier = Modifier.weight(1f))
-            IconAction(Icons.Outlined.Settings, "Ajustes") { vm.open(Screen.Settings) }
+            Text("Hola, ${name.ifBlank { "estudio" }}", style = androidx.compose.material3.MaterialTheme.typography.displayLarge, modifier = Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconAction(Icons.Outlined.Settings, "Ajustes") { vm.open(Screen.Settings) }
+                Spacer(Modifier.height(8.dp))
+                Box {
+                    IconAction(Icons.Outlined.Notifications, "Notificaciones") { vm.open(Screen.Inbox) }
+                    if (unreadInbox(book) > 0) {
+                        Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(RoundedCornerShape(100)).background(Accent))
+                    }
+                }
+            }
         }
         Text("¿Qué servicio necesitas hoy?", color = Soft, fontSize = 20.sp, fontFamily = Sans, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(16.dp))
@@ -226,19 +245,47 @@ private fun HomeScreen(vm: StudioViewModel) {
                 Text(notice.body, fontFamily = Sans, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Text("Servicios", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 28.dp))
+        Row(
+            Modifier.padding(top = 28.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Servicios", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            if (role == Role.manicurist) {
+                Icon(
+                    Icons.Outlined.Add,
+                    contentDescription = "Agregar servicio",
+                    tint = Accent,
+                    modifier = Modifier.size(28.dp).clickable { vm.open(Screen.AddService) },
+                )
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Services.forEach { service ->
-                Column(
-                    Modifier.width(168.dp).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable {
+            servicesOf(book).forEach { service ->
+                Box(
+                    Modifier.width(168.dp).height(200.dp).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable {
                         vm.open(Screen.Citas(service.id))
                     },
                 ) {
-                    StudioPhoto(service.photo, Modifier.fillMaxWidth().height(200.dp), service.name)
+                    StudioPhoto(service.photo, Modifier.fillMaxSize(), service.name)
+                    Text(
+                        service.name,
+                        color = OnAccent,
+                        fontFamily = Sans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Ink.copy(alpha = 0.78f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
                 }
             }
         }
@@ -256,7 +303,7 @@ private fun HomeScreen(vm: StudioViewModel) {
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val service = serviceById(next.serviceId)
+                val service = serviceById(next.serviceId, book.customServices)
                 Column(Modifier.weight(1f)) {
                     Text(service?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 16.sp)
                     Text(
@@ -287,7 +334,7 @@ private fun SettingsScreen(vm: StudioViewModel) {
     val book = vm.book
     val role = book.mode ?: Role.client
     var name by remember { mutableStateOf(if (role == Role.client) book.clientName else book.settings.ownerName) }
-    var phone by remember { mutableStateOf(prettyPhone(if (role == Role.client) book.clientPhone else book.settings.ownerPhone)) }
+    var phone by remember { mutableStateOf(localDigits(if (role == Role.client) book.clientPhone else book.settings.ownerPhone)) }
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         ScreenTitle("Ajustes") { vm.open(Screen.Home) }
@@ -295,7 +342,7 @@ private fun SettingsScreen(vm: StudioViewModel) {
         Spacer(Modifier.height(20.dp))
         PaperField("Nombre", name, { name = it })
         Spacer(Modifier.height(12.dp))
-        PaperField("Teléfono (+53)", phone, { phone = it }, KeyboardType.Phone)
+        CubaPhoneField(phone, { phone = it })
         if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Guardar") {
@@ -498,7 +545,7 @@ private fun HistoryScreen(vm: StudioViewModel) {
             Column(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(16.dp),
             ) {
-                Text(serviceById(item.serviceId)?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
+                Text(serviceById(item.serviceId, book.customServices)?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
                 Text("${item.name} · ${longDate(item.date)} · ${clockLabel(item.time)}", color = Soft, fontFamily = Sans)
                 Text(
                     when {
@@ -526,6 +573,62 @@ private fun HistoryScreen(vm: StudioViewModel) {
     }
 }
 
+
+
+@Composable
+private fun AddServiceScreen(vm: StudioViewModel) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
+    var photoFile by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val id = "img" + System.currentTimeMillis().toString(36)
+            val dir = java.io.File(context.filesDir, "services").apply { mkdirs() }
+            val out = java.io.File(dir, "$id.jpg")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+            photoFile = "file:$id.jpg"
+            error = ""
+        } catch (_: Exception) {
+            error = "No se pudo guardar la imagen."
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        ScreenTitle("Nuevo servicio") { vm.open(Screen.Home) }
+        Text("Nombre e imagen de referencia para la pantalla principal.", color = Soft, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+        PaperField("Nombre del servicio", name, { name = it })
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp)).clickable {
+                picker.launch("image/*")
+            }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Attachment, contentDescription = null, tint = Accent)
+            Text(
+                if (photoFile == null) "  Adjuntar imagen" else "  Imagen lista",
+                fontFamily = Sans,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (photoFile != null) {
+            Spacer(Modifier.height(12.dp))
+            StudioPhoto(photoFile!!, Modifier.fillMaxWidth().height(180.dp), name)
+        }
+        if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(20.dp))
+        PrimaryButton("Guardar servicio") {
+            val result = addCustomService(vm.book, name, photoFile ?: "")
+            result.onSuccess {
+                vm.commit(it)
+                vm.open(Screen.Home)
+            }.onFailure { error = it.message ?: "No se pudo guardar." }
+        }
+    }
+}
 
 @Composable
 private fun InboxScreen(vm: StudioViewModel) {
@@ -588,7 +691,7 @@ private fun ServicesScreen(vm: StudioViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         ScreenTitle("Servicios") { vm.open(Screen.Home) }
         Spacer(Modifier.height(8.dp))
-        Services.forEach { service ->
+        servicesOf(vm.book).forEach { service ->
             Column(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable { vm.open(Screen.Citas(service.id)) },
             ) {

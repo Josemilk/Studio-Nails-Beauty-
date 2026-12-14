@@ -72,6 +72,7 @@ import com.studionails.beauty.model.parseDate
 import com.studionails.beauty.model.prettyPhone
 import com.studionails.beauty.model.reminderText
 import com.studionails.beauty.model.serviceById
+import com.studionails.beauty.model.servicesOf
 import com.studionails.beauty.model.setClosed
 import com.studionails.beauty.model.slotTimes
 import com.studionails.beauty.model.stamp
@@ -333,7 +334,7 @@ private fun DayPanel(vm: StudioViewModel, day: String, serviceId: String?, role:
                             fontFamily = Sans,
                         )
                         if (time == slot) {
-                            BookFields(service, name, phone, error, "Agendar clienta", { service = it }, { name = it }, { phone = it }) {
+                            BookFields(servicesOf(book), service, name, phone, error, "Agendar clienta", { service = it }, { name = it }, { phone = it }) {
                                 submitBook(vm, book, role, day, slot, name, phone, service) { error = it; if (it.isEmpty()) onClose("Cita agendada.") }
                             }
                         }
@@ -357,7 +358,7 @@ private fun DayPanel(vm: StudioViewModel, day: String, serviceId: String?, role:
                 )
             }
             if (time.isNotEmpty()) {
-                BookFields(service, name, phone, error, "Agendar turno", { service = it }, { name = it }, { phone = it }) {
+                BookFields(servicesOf(book), service, name, phone, error, "Agendar turno", { service = it }, { name = it }, { phone = it }) {
                     submitBook(vm, book, role, day, time, name, phone, service) { message ->
                         error = message
                         if (message.isEmpty()) onClose(if (role == Role.client) "Cita enviada. Cuando la manicura esté en línea se confirma y el turno deja de aparecer libre." else "Listo. El turno ya no está libre.")
@@ -381,13 +382,14 @@ private fun submitBook(
 ) {
     val input = BookInput(day, time, name, phone, service, makeId(), System.currentTimeMillis(), role)
     if (role == Role.client) {
-        vm.commit(book.copy(clientName = name.trim(), clientPhone = com.studionails.beauty.model.digits(phone)), publish = false)
+        vm.commit(book.copy(clientName = name.trim(), clientPhone = com.studionails.beauty.model.phoneKey(phone)), publish = false)
     }
     vm.requestBook(input, done)
 }
 
 @Composable
 private fun BookFields(
+    catalog: List<com.studionails.beauty.model.Service>,
     service: String,
     name: String,
     phone: String,
@@ -400,12 +402,12 @@ private fun BookFields(
 ) {
     Column(Modifier.padding(top = 12.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Services.forEach { item -> ChoiceChip(item.name, service == item.id) { onService(item.id) } }
+            catalog.forEach { item -> ChoiceChip(item.name, service == item.id) { onService(item.id) } }
         }
         Spacer(Modifier.height(12.dp))
         PaperField("Nombre", name, onName)
         Spacer(Modifier.height(8.dp))
-        PaperField("Teléfono (+53)", phone, onPhone, KeyboardType.Phone)
+        CubaPhoneField(phone, onPhone)
         if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(12.dp))
         PrimaryButton(action, onClick = onSubmit)
@@ -425,7 +427,7 @@ fun DetailScreen(vm: StudioViewModel, id: String, back: String) {
             Text("Esta cita ya no está en la agenda.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 12.dp))
             return@Column
         }
-        val service = serviceById(cita.serviceId)
+        val service = serviceById(cita.serviceId, book.customServices)
         ScreenTitle(if (role == Role.manicurist) cita.name else (service?.name ?: "Cita")) {
             vm.open(if (back == "citas") Screen.Citas() else Screen.Home)
         }
@@ -494,7 +496,7 @@ private fun rangesHit(book: BookState, appointment: Appointment, slot: String): 
     val start = timeToMinutes(slot)
     val length = book.settings.slotMin
     val other = timeToMinutes(appointment.time)
-    val span = serviceById(appointment.serviceId)?.minutes ?: length
+    val span = serviceById(appointment.serviceId, book.customServices)?.minutes ?: length
     return start < other + span && other < start + length
 }
 

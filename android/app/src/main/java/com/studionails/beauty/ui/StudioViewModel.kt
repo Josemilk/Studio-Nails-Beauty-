@@ -57,6 +57,7 @@ sealed interface Screen {
     data object ShareLink : Screen
     data object Clients : Screen
     data object Inbox : Screen
+    data object AddService : Screen
 }
 
 class StudioViewModel(app: Application) : AndroidViewModel(app) {
@@ -123,6 +124,14 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearFlash() {
         flash = ""
+    }
+
+    fun voidTicket(id: String) {
+        persist(ledger.voidTicket(book, id), publish = true)
+    }
+
+    fun voidMove(id: String) {
+        persist(ledger.voidMove(book, id), publish = true)
     }
 
     fun clearCelebrate() {

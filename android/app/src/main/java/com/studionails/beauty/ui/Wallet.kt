@@ -116,25 +116,42 @@ fun WalletHome(vm: StudioViewModel) {
                 Text("Ver QR", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 13.sp)
             }
         }
-        MoveList("Últimos movimientos", moves.map { it.kind to it }, today, "Cuando una clienta escanee un código, queda aquí.")
+        MoveList("Últimos movimientos", moves.map { it.kind to it }, today, "Cuando una clienta escanee un código, queda aquí.", onDelete = { vm.voidMove(it) })
         Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
-private fun MoveList(title: String, rows: List<Pair<String, com.studionails.beauty.model.WalletMove>>, today: LocalDate, empty: String) {
+private fun MoveList(
+    title: String,
+    rows: List<Pair<String, com.studionails.beauty.model.WalletMove>>,
+    today: LocalDate,
+    empty: String,
+    onDelete: ((String) -> Unit)? = null,
+) {
     Text(title, fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 28.dp).fillMaxWidth())
     if (rows.isEmpty()) Text(empty, color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
     rows.forEach { (_, move) ->
-        Row(
+        Column(
             Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
-                Text("${if (move.kind == "topup") "Recarga" else "Pago"} · ${move.name}", fontWeight = FontWeight.SemiBold, fontFamily = Sans)
-                Text(whenLabel(move.at, today), color = Soft, fontFamily = Sans, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("${if (move.kind == "topup") "Recarga" else "Pago"} · ${move.name}", fontWeight = FontWeight.SemiBold, fontFamily = Sans)
+                    Text(whenLabel(move.at, today), color = Soft, fontFamily = Sans, fontSize = 13.sp)
+                }
+                Text("${if (move.kind == "topup") "+" else "−"}${formatMoney(move.cents)}", fontFamily = Display, fontSize = 20.sp)
             }
-            Text("${if (move.kind == "topup") "+" else "−"}${formatMoney(move.cents)}", fontFamily = Display, fontSize = 20.sp)
+            if (onDelete != null) {
+                Text(
+                    "Eliminar registro",
+                    color = Accent,
+                    fontFamily = Sans,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 10.dp).clickable { onDelete(move.id) },
+                )
+            }
         }
     }
 }
@@ -213,6 +230,20 @@ fun QrScreen(vm: StudioViewModel, ticketId: String) {
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 12.dp),
         )
+        if (ticket.usedAt == null) {
+            Spacer(Modifier.height(20.dp))
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    vm.voidTicket(ticket.id)
+                    vm.open(Screen.Wallet)
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
+            ) {
+                Text("Eliminar comprobante", fontFamily = Sans, fontWeight = FontWeight.SemiBold, color = Accent)
+            }
+        }
     }
 }
 
@@ -222,7 +253,7 @@ fun ScanScreen(vm: StudioViewModel, kind: String) {
     var typed by remember { mutableStateOf("") }
     var claim by remember { mutableStateOf<TicketClaim?>(null) }
     var quotedCents by remember { mutableStateOf<Int?>(null) }
-    var phone by remember { mutableStateOf(prettyPhone(book.clientPhone)) }
+    var phone by remember { mutableStateOf(com.studionails.beauty.model.localDigits(book.clientPhone)) }
     var requestId by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var done by remember { mutableStateOf("") }
@@ -403,7 +434,7 @@ fun AddClientScreen(vm: StudioViewModel) {
         Spacer(Modifier.height(20.dp))
         PaperField("Nombre", name, { name = it })
         Spacer(Modifier.height(12.dp))
-        PaperField("Teléfono (+53)", phone, { phone = it }, KeyboardType.Phone)
+        CubaPhoneField(phone, { phone = it })
         if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Guardar ficha") {

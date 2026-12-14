@@ -39,7 +39,27 @@ val Services = listOf(
     Service("rubber", "Base rubber", "1 h", 60, 0, "rubber.jpg"),
 )
 
-fun serviceById(id: String?) = Services.find { it.id == id }
+fun serviceById(id: String?, custom: List<CustomService> = emptyList()): Service? {
+    Services.find { it.id == id }?.let { return it }
+    val c = custom.find { it.id == id } ?: return null
+    return Service(c.id, c.name, "${c.minutes} min", c.minutes, 0, c.photo)
+}
+
+fun servicesOf(state: BookState): List<Service> =
+    Services + state.customServices.map { Service(it.id, it.name, "${it.minutes} min", it.minutes, 0, it.photo) }
+
+fun addCustomService(state: BookState, name: String, photo: String, minutes: Int = 60): Result<BookState> {
+    val clean = name.trim()
+    if (clean.length < 2) return Result.failure(IllegalArgumentException("Escribe el nombre del servicio."))
+    if (photo.isBlank()) return Result.failure(IllegalArgumentException("Adjunta una imagen del servicio."))
+    val id = "c" + makeId().take(10)
+    return Result.success(state.copy(customServices = state.customServices + CustomService(id, clean, photo, minutes)))
+}
+
+fun removeTicket(state: BookState, id: String) = state.copy(tickets = state.tickets.filterNot { it.id == id })
+
+fun removeMove(state: BookState, id: String) = state.copy(moves = state.moves.filterNot { it.id == id })
+
 
 data class Appointment(
     val id: String,
@@ -57,6 +77,13 @@ data class Appointment(
 )
 
 data class StudioClient(val id: String, val name: String, val phone: String)
+
+data class CustomService(
+    val id: String,
+    val name: String,
+    val photo: String,
+    val minutes: Int = 60,
+)
 
 data class WalletTicket(
     val id: String,
@@ -123,6 +150,7 @@ data class BookState(
     val clientName: String = "",
     val clientPhone: String = "",
     val clients: List<StudioClient> = emptyList(),
+    val customServices: List<CustomService> = emptyList(),
     val tickets: List<WalletTicket> = emptyList(),
     val moves: List<WalletMove> = emptyList(),
     val confirmedBalance: Int = 0,
@@ -227,6 +255,16 @@ fun isValidCubaPhone(phone: String): Boolean {
     return key.length == 10 && key.startsWith("53")
 }
 
+/** Solo los 8 dígitos locales (sin +53) para campos de entrada. */
+fun localDigits(phone: String): String {
+    val key = phoneKey(phone)
+    return when {
+        key.length == 10 && key.startsWith("53") -> key.drop(2)
+        key.length == 8 -> key
+        else -> digits(phone).takeLast(8)
+    }
+}
+
 fun pad(n: Int) = n.toString().padStart(2, '0')
 
 fun dateKey(date: LocalDate) = "%04d-%02d-%02d".format(date.year, date.monthValue, date.dayOfMonth)
@@ -320,7 +358,7 @@ fun slotKey(date: String, time: String) = "$date|$time"
 fun isSlotClosed(state: BookState, date: String, time: String) = state.closedSlots.contains(slotKey(date, time))
 
 fun appointmentMinutes(state: BookState, appointment: Appointment) =
-    serviceById(appointment.serviceId)?.minutes ?: state.settings.slotMin
+    serviceById(appointment.serviceId, state.customServices)?.minutes ?: state.settings.slotMin
 
 private fun rangesOverlap(aStart: Int, aLen: Int, bStart: Int, bLen: Int) =
     aStart < bStart + bLen && bStart < aStart + aLen
@@ -400,7 +438,7 @@ data class BookInput(
 fun book(state: BookState, input: BookInput): Result<BookState> {
     val name = input.name.trim()
     val phone = digits(input.phone)
-    val service = serviceById(input.serviceId) ?: return Result.failure(IllegalArgumentException("Elige un servicio."))
+    val service = serviceById(input.serviceId, state.customServices) ?: return Result.failure(IllegalArgumentException("Elige un servicio."))
     if (input.time.isBlank()) return Result.failure(IllegalArgumentException("Elige una hora."))
     if (name.length < 2) return Result.failure(IllegalArgumentException("Escribe el nombre."))
     if (phone.length < 10 || phone.length > 15) return Result.failure(IllegalArgumentException("El teléfono necesita 10 dígitos."))
@@ -703,6 +741,13 @@ fun BookState.toJson(): String {
     root.put("clients", JSONArray().apply {
         clients.forEach { put(JSONObject().apply { put("id", it.id); put("name", it.name); put("phone", it.phone) }) }
     })
+    root.put("customServices", JSONArray().apply {
+        customServices.forEach { s ->
+            put(JSONObject().apply {
+                put("id", s.id); put("name", s.name); put("photo", s.photo); put("minutes", s.minutes)
+            })
+        }
+    })
     root.put("tickets", JSONArray().apply {
         tickets.forEach { ticket ->
             put(JSONObject().apply {
@@ -793,6 +838,9 @@ fun parseBook(raw: String): BookState {
         clients = root.optJSONArray("clients").toList { item ->
             StudioClient(item.getString("id"), item.optString("name"), digits(item.optString("phone")))
         }.filter { it.name.isNotBlank() && it.phone.isNotBlank() },
+        customServices = root.optJSONArray("customServices").toList { item ->
+            CustomService(item.getString("id"), item.optString("name"), item.optString("photo"), item.optInt("minutes", 60))
+        }.filter { it.name.isNotBlank() && it.photo.isNotBlank() },
         tickets = root.optJSONArray("tickets").toList { item ->
             WalletTicket(
                 id = item.getString("id"),

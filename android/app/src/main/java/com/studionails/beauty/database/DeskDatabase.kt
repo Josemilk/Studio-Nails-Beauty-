@@ -126,6 +126,14 @@ class DeskDatabase(context: Context) : SQLiteOpenHelper(context.applicationConte
         db.insertOrThrow("moves", null, values)
     }
 
+    fun deleteTicket(db: SQLiteDatabase, id: String) {
+        db.delete("tickets", "id = ?", arrayOf(id))
+    }
+
+    fun deleteMove(db: SQLiteDatabase, id: String) {
+        db.delete("moves", "id = ?", arrayOf(id))
+    }
+
     fun markUsed(db: SQLiteDatabase, id: String, at: Long, phone: String, name: String) {
         val values = ContentValues().apply {
             put("used_at", at)
