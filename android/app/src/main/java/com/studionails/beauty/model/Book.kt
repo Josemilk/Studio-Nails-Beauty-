@@ -639,6 +639,9 @@ fun markNoticeRead(state: BookState, id: String): BookState =
 
 fun clearInbox(state: BookState): BookState = state.copy(inbox = emptyList())
 
+fun removeNotice(state: BookState, id: String): BookState =
+    state.copy(inbox = state.inbox.filterNot { it.id == id })
+
 fun unreadInbox(state: BookState) = state.inbox.count { !it.read }
 
 

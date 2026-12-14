@@ -633,24 +633,55 @@ private fun AddServiceScreen(vm: StudioViewModel) {
 @Composable
 private fun InboxScreen(vm: StudioViewModel) {
     val book = vm.book
+    var expanded by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Notificaciones", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
-            if (book.inbox.isNotEmpty()) {
-                Text("Vaciar", color = Soft, fontFamily = Sans, modifier = Modifier.clickable { vm.clearInbox() })
-            }
+        ScreenTitle("Notificaciones") { vm.open(Screen.Home) }
+        Text(
+            "Avisos del estudio, citas y vinculaciones. Válido para manicura y clienta.",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+        )
+        if (book.inbox.isNotEmpty()) {
+            Text(
+                "Vaciar todas",
+                color = Accent,
+                fontFamily = Sans,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 8.dp).clickable { vm.clearInbox(); expanded = null },
+            )
         }
         if (book.inbox.isEmpty()) {
             Text("No hay notificaciones.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
         }
         book.inbox.forEach { item ->
+            val open = expanded == item.id
             Column(
-                Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (item.read) Card else Peach).border(1.dp, Line, RoundedCornerShape(20.dp)).clickable {
-                    vm.markInboxRead(item.id)
-                }.padding(16.dp),
+                Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(if (item.read) Card else Peach)
+                    .border(1.dp, if (open) Accent else Line, RoundedCornerShape(20.dp))
+                    .clickable {
+                        vm.markInboxRead(item.id)
+                        expanded = if (open) null else item.id
+                    }
+                    .padding(16.dp),
             ) {
                 Text(item.title, fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
                 Text(item.body, color = Soft, fontFamily = Sans, modifier = Modifier.padding(top = 4.dp))
+                if (open) {
+                    Text(
+                        "Eliminar",
+                        color = Accent,
+                        fontFamily = Sans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(top = 14.dp).clickable {
+                            vm.removeInboxItem(item.id)
+                            expanded = null
+                        },
+                    )
+                }
             }
         }
         Spacer(Modifier.height(24.dp))

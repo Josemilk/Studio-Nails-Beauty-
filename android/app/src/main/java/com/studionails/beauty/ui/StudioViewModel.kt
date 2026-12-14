@@ -146,6 +146,10 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         persist(com.studionails.beauty.model.markNoticeRead(book, id), publish = false)
     }
 
+    fun removeInboxItem(id: String) {
+        persist(com.studionails.beauty.model.removeNotice(book, id), publish = false)
+    }
+
     private fun notice(title: String, body: String) {
         persist(com.studionails.beauty.model.pushNotice(book, title, body), publish = false)
     }
@@ -244,6 +248,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         if (book.mode == Role.manicurist) {
             persist(cancel(book, appointmentId, Role.manicurist, now).copy(revision = book.revision + 1), publish = true)
+            notice("Cita cancelada", "Cancelaste un turno de la agenda.")
             onDone("")
             return
         }
@@ -256,6 +261,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         persist(book.copy(pendingOps = (book.pendingOps + opId).distinct()), publish = false)
         mesh.publishOps(book.studioId, payload)
         flash = if (meshOnline) "Cancelación enviada…" else "Sin red. Se enviará al reconectar."
+        notice("Cancelación enviada", "Pediste cancelar tu cita. La manicura recibirá el aviso.")
         onDone("")
     }
 
@@ -432,14 +438,37 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun isOffline(error: Throwable) = error.message?.startsWith("No llego") == true
 
+    private fun absorbReminders(state: BookState): BookState {
+        val role = state.mode ?: return state
+        val now = System.currentTimeMillis()
+        val fired = com.studionails.beauty.model.firedNotices(state, role, now)
+        var next = state
+        fired.forEach { n ->
+            if (n.id in next.readIds) return@forEach
+            if (next.inbox.any { it.id == n.id }) return@forEach
+            next = com.studionails.beauty.model.pushNotice(next, n.title, n.body, n.at).let { withNote ->
+                // force notice id to match reminder id for dedupe
+                withNote.copy(
+                    inbox = withNote.inbox.mapIndexed { i, item ->
+                        if (i == 0) item.copy(id = n.id) else item
+                    },
+                    readIds = withNote.readIds + n.id,
+                )
+            }
+        }
+        return next
+    }
+
     private fun persist(next: BookState, publish: Boolean) {
         deskOpen = next.mode == Role.manicurist
+        val absorbed = absorbReminders(next)
         val previous = book
-        book = next
-        store.save(next)
+        book = absorbed
+        store.save(absorbed)
         val context = getApplication<Application>()
-        Reminders.sync(context, next)
-        Reminders.flashNew(context, previous, next)
+        Reminders.sync(context, absorbed)
+        Reminders.flashNew(context, previous, absorbed)
+        val next = absorbed
         if (publish && isHost(next)) publishSnapshot(next)
         if (next.studioId.isNotBlank() && next.deviceId.isNotBlank() &&
             (previous.studioId != next.studioId || previous.deviceId != next.deviceId)
