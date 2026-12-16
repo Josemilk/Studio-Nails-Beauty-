@@ -13,6 +13,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -200,6 +206,34 @@ private fun OutlinedSearch(value: String, onValue: (String) -> Unit) {
     )
 }
 
+
+@Composable
+private fun ConnectionStatusRow(online: Boolean) {
+    val transition = rememberInfiniteTransition(label = "net")
+    val alpha = transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "pulse",
+    )
+    val color = if (online) Color(0xFF2F9E5C) else Color(0xFFC62828)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .clip(RoundedCornerShape(100))
+                .background(color.copy(alpha = if (online) alpha.value else 1f)),
+        )
+        Text(
+            if (online) "  En Línea" else "  Sin Conexión",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
 @Composable
 private fun HomeScreen(vm: StudioViewModel) {
     val book = vm.book
@@ -218,6 +252,8 @@ private fun HomeScreen(vm: StudioViewModel) {
     val notice = firedNotices(book, role, now).firstOrNull { it.id !in book.readIds }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
+        ConnectionStatusRow(online = vm.netOnline)
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {
             Text("Hola, ${name.ifBlank { "estudio" }}", style = androidx.compose.material3.MaterialTheme.typography.displayLarge, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -223,8 +223,7 @@ fun QrScreen(vm: StudioViewModel, ticketId: String) {
         Text(ticket.id, fontFamily = Display, fontSize = 32.sp, letterSpacing = 4.sp)
         Text(
             if (ticket.usedAt != null) "Listo. ${ticket.usedName ?: "La clienta"} ya lo usó."
-            else if (vm.deskUrl().isBlank()) "Conéctate al Wi-Fi para que otro teléfono pueda usarlo."
-            else "Caduca en 30 minutos. Las dos tienen que estar en el mismo Wi-Fi.",
+            else "Caduca en 30 minutos. La clienta puede escanearlo por datos móviles; se confirma al estar en línea.",
             fontFamily = Sans,
             fontSize = 16.sp,
             textAlign = TextAlign.Center,
@@ -342,8 +341,15 @@ fun ScanScreen(vm: StudioViewModel, kind: String) {
                         result.onSuccess { left ->
                             done = if (kind == "topup") "Listo. Tu saldo es ${formatMoney(left)}." else "Pagado. Tu saldo es ${formatMoney(left)}."
                         }.onFailure {
-                            if (it.message?.startsWith("No llego") != true) vm.commit(vm.book.copy(heldRedeem = null))
-                            error = it.message ?: "No se pudo confirmar."
+                            val msg = it.message.orEmpty().ifBlank { "No se pudo confirmar." }
+                            val waiting = msg.contains("Confirmando") || msg.contains("Sin conexión") || msg.contains("reconectar")
+                            if (!waiting) vm.commit(vm.book.copy(heldRedeem = null))
+                            if (waiting) {
+                                done = msg
+                                error = ""
+                            } else {
+                                error = msg
+                            }
                         }
                     }
                 }

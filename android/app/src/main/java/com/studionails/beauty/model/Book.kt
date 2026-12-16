@@ -164,6 +164,8 @@ data class BookState(
     val revision: Int = 0,
     /** Operaciones de clienta pendientes de confirmación del host. */
     val pendingOps: List<String> = emptyList(),
+    /** Cola de mensajes MQTT (JSON completo) pendientes de enviar al reconectar. */
+    val outboundQueue: List<String> = emptyList(),
 )
 
 private val Months = listOf(
@@ -699,6 +701,7 @@ fun BookState.toJson(): String {
     root.put("deviceId", deviceId)
     root.put("revision", revision)
     root.put("pendingOps", JSONArray(pendingOps))
+    root.put("outboundQueue", JSONArray(outboundQueue))
     root.put("settings", JSONObject().apply {
         put("code", settings.code)
         put("ownerName", settings.ownerName)
@@ -878,6 +881,7 @@ fun parseBook(raw: String): BookState {
         deviceId = root.optString("deviceId"),
         revision = root.optInt("revision"),
         pendingOps = root.optJSONArray("pendingOps").toStringList(),
+        outboundQueue = root.optJSONArray("outboundQueue").toStringList(),
     )
 }
 
@@ -1081,6 +1085,10 @@ fun applySharedSnapshot(state: BookState, raw: String): BookState? {
             moves = moves,
             studioId = root.optString("studioId", state.studioId),
             pendingOps = pending.filter { it.isNotBlank() },
+            outboundQueue = state.outboundQueue.filter { payload ->
+                pending.any { id -> payload.contains(id) }
+            },
+            heldRedeem = state.heldRedeem,
             confirmedBalance = if (state.mode == Role.client) {
                 val key = phoneKey(state.clientPhone)
                 moves.filter { phoneKey(it.phone) == key }.fold(0) { acc, m ->
@@ -1159,6 +1167,74 @@ fun applyClientOp(state: BookState, raw: String, now: Long): Pair<BookState, Str
     } catch (error: Exception) {
         state to (error.message ?: "Operación inválida.")
     }
+}
+
+
+fun clientWalletOpJson(
+    requestId: String,
+    ticketId: String,
+    kind: String,
+    cents: Int,
+    expiresAt: Long,
+    nonce: String,
+    phone: String,
+    name: String,
+): String = JSONObject()
+    .put("t", "op")
+    .put("kind", "wallet_redeem")
+    .put("id", requestId)
+    .put("requestId", requestId)
+    .put("ticketId", ticketId)
+    .put("ticketKind", kind)
+    .put("cents", cents)
+    .put("expiresAt", expiresAt)
+    .put("nonce", nonce)
+    .put("phone", phone)
+    .put("name", name)
+    .toString()
+
+fun walletResultJson(
+    requestId: String,
+    ok: Boolean,
+    balance: Int = 0,
+    error: String = "",
+    move: WalletMove? = null,
+    moves: List<WalletMove> = emptyList(),
+): String {
+    val root = JSONObject()
+        .put("t", "wallet")
+        .put("id", requestId)
+        .put("requestId", requestId)
+        .put("ok", ok)
+        .put("balance", balance)
+        .put("error", error)
+    if (move != null) {
+        root.put("move", JSONObject()
+            .put("id", move.id)
+            .put("phone", move.phone)
+            .put("name", move.name)
+            .put("kind", move.kind)
+            .put("cents", move.cents)
+            .put("at", move.at)
+            .put("ticketId", move.ticketId)
+            .put("requestId", move.requestId))
+    }
+    if (moves.isNotEmpty()) {
+        root.put("moves", org.json.JSONArray().apply {
+            moves.forEach { m ->
+                put(JSONObject()
+                    .put("id", m.id)
+                    .put("phone", m.phone)
+                    .put("name", m.name)
+                    .put("kind", m.kind)
+                    .put("cents", m.cents)
+                    .put("at", m.at)
+                    .put("ticketId", m.ticketId)
+                    .put("requestId", m.requestId))
+            }
+        })
+    }
+    return root.toString()
 }
 
 fun rejectOpJson(opId: String, error: String): String = JSONObject()

@@ -29,7 +29,11 @@ import com.studionails.beauty.model.phoneKey
 import com.studionails.beauty.model.rejectOpJson
 import com.studionails.beauty.model.sharedSnapshotJson
 import com.studionails.beauty.network.DeskClient
+import com.studionails.beauty.network.DeskReceipt
 import com.studionails.beauty.network.StudioMesh
+import com.studionails.beauty.model.walletResultJson
+import com.studionails.beauty.model.clientWalletOpJson
+import com.studionails.beauty.network.NetMonitor
 import com.studionails.beauty.notify.Reminders
 import com.studionails.beauty.qr.TicketClaim
 import com.studionails.beauty.server.DeskServer
@@ -81,6 +85,8 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var meshDetail by mutableStateOf("Sin conexión")
         private set
+    var netOnline by mutableStateOf(false)
+        private set
     var flash by mutableStateOf("")
         private set
     private val backStack = mutableListOf<Screen>()
@@ -90,6 +96,8 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     init {
         deskOpen = book.mode == Role.manicurist
         Reminders.sync(app, book)
+        netMonitor.start()
+        netOnline = netMonitor.isOnline()
         thread(name = "desk-start", isDaemon = true) { server.start() }
         retryHeld()
         if (book.studioId.isNotBlank() && book.deviceId.isNotBlank()) {
@@ -101,6 +109,58 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     fun isDesk() = book.mode == Role.manicurist && ledger.isDesk()
 
     fun deskUrl() = server.url()
+
+
+    private fun onMeshStatus(online: Boolean, detail: String) {
+        meshOnline = online
+        meshDetail = detail
+        if (online) {
+            flushOutbound()
+            retryHeld()
+        }
+    }
+
+    private fun onNetStatus(online: Boolean) {
+        netOnline = online
+        if (online) {
+            // Reintenta mesh y cola cuando vuelve internet (datos o Wi‑Fi)
+            if (book.studioId.isNotBlank() && book.deviceId.isNotBlank()) {
+                mesh.connect(book.studioId, book.deviceId)
+            }
+            main.postDelayed({
+                flushOutbound()
+                retryHeld()
+            }, 800)
+        }
+    }
+
+    /** Reenvía operaciones pendientes (citas, cancelaciones, billetera) por MQTT. */
+    private fun flushOutbound() {
+        val studio = book.studioId
+        if (studio.isBlank()) return
+        if (!meshOnline && !netOnline) return
+        val queue = book.outboundQueue
+        if (queue.isEmpty()) return
+        queue.forEach { payload -> mesh.publishOps(studio, payload) }
+        // Mantener cola hasta confirmación (snap / wallet result); no vaciar aquí
+        if (isHost(book)) publishSnapshot(book)
+    }
+
+    private fun enqueueOutbound(payload: String, opId: String): BookState {
+        val ops = (book.pendingOps + opId).distinct()
+        val queue = (book.outboundQueue + payload).distinct()
+        return book.copy(pendingOps = ops, outboundQueue = queue)
+    }
+
+    private fun dropOutbound(opId: String, payloadContains: String? = null): BookState {
+        val ops = book.pendingOps.filterNot { it == opId }
+        val queue = if (payloadContains == null) {
+            book.outboundQueue.filterNot { it.contains("\"id\":\"$opId\"") || it.contains("\"requestId\":\"$opId\"") }
+        } else {
+            book.outboundQueue.filterNot { it.contains(payloadContains) }
+        }
+        return book.copy(pendingOps = ops, outboundQueue = queue)
+    }
 
     fun open(next: Screen) {
         if (next != screen && screen !is Screen.Gate) {
@@ -230,17 +290,26 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         }
         val opId = appointment.id
         val payload = clientBookOpJson(opId, appointment)
-        val next = book.copy(pendingOps = (book.pendingOps + opId).distinct())
-        persist(next, publish = false)
+        // Optimista local + cola durable para no perder la reserva offline
+        val optimistic = book(book, input).getOrElse { book }
+        val queued = optimistic.copy(
+            pendingOps = (book.pendingOps + opId).distinct(),
+            outboundQueue = (book.outboundQueue + payload).distinct(),
+            revision = book.revision,
+        )
+        persist(queued, publish = false)
         mesh.publishOps(book.studioId, payload)
         celebrate = true
-        flash = "Cita agendada"
-        notice("Cita agendada", "Tu cita del ${input.date} a las ${input.time} quedó registrada.")
+        flash = if (netOnline || meshOnline) "Cita agendada" else "Sin conexión. Se registrará al reconectar."
+        notice(
+            "Cita agendada",
+            if (netOnline || meshOnline) "Tu cita del ${input.date} a las ${input.time} quedó registrada."
+            else "Reserva guardada sin conexión. Se enviará automáticamente al restablecer internet.",
+        )
         onDone("")
-        // Reintento breve si aún no conectó
-        if (!meshOnline) {
+        if (!meshOnline && book.studioId.isNotBlank()) {
             mesh.connect(book.studioId, book.deviceId)
-            main.postDelayed({ mesh.publishOps(book.studioId, payload) }, 2500)
+            main.postDelayed({ flushOutbound() }, 2000)
         }
     }
 
@@ -258,11 +327,18 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         }
         val opId = "cancel:$appointmentId"
         val payload = clientCancelOpJson(opId, appointmentId, Role.client, now)
-        persist(book.copy(pendingOps = (book.pendingOps + opId).distinct()), publish = false)
+        persist(
+            book.copy(
+                pendingOps = (book.pendingOps + opId).distinct(),
+                outboundQueue = (book.outboundQueue + payload).distinct(),
+            ),
+            publish = false,
+        )
         mesh.publishOps(book.studioId, payload)
-        flash = if (meshOnline) "Cancelación enviada…" else "Sin red. Se enviará al reconectar."
-        notice("Cancelación enviada", "Pediste cancelar tu cita. La manicura recibirá el aviso.")
+        flash = if (netOnline || meshOnline) "Cancelación enviada…" else "Sin red. Se enviará al reconectar."
+        notice("Cancelación enviada", "Pediste cancelar tu cita. Se enviará al restablecer conexión si hace falta.")
         onDone("")
+        if (!meshOnline) main.postDelayed({ flushOutbound() }, 2000)
     }
 
     fun issueTicket(kind: String, cents: Int, phone: String, name: String): Result<WalletTicket> {
@@ -278,57 +354,123 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             return redeemed.fold(
                 onSuccess = { result ->
                     persist(remembered(result.state, phone, name, result.balance, claim.host), publish = true)
+                    notice(
+                        if (claim.kind == "topup") "Recarga lista" else "Cobro listo",
+                        "${name.ifBlank { "Clienta" }} · operación confirmada.",
+                    )
                     Result.success(result.balance)
                 },
                 onFailure = { Result.failure(it) },
             )
         }
-        val host = claim.host.ifBlank { book.deskHost }
-        if (!host.startsWith("http")) {
-            return Result.failure(IllegalArgumentException("No hay conexión con el teléfono de la manicura. Si están lejos, la recarga por QR requiere la misma Wi-Fi o un cobro en persona."))
+        // Clienta: siempre por internet (datos móviles o Wi‑Fi) vía mesh MQTT
+        if (book.studioId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Vincula el estudio de la manicura para recargar o pagar."))
         }
-        val result = DeskClient.redeem(host, claim, phone, name, requestId)
-        return result.fold(
-            onSuccess = { receipt ->
-                val key = phoneKey(phone)
-                val others = book.moves.filter { phoneKey(it.phone) != key }
-                main.post {
-                    commit(remembered(book.copy(moves = receipt.moves + others, heldRedeem = null), phone, name, receipt.balance, host))
-                }
-                Result.success(receipt.balance)
-            },
-            onFailure = { Result.failure(it) },
+        val payload = clientWalletOpJson(
+            requestId = requestId,
+            ticketId = claim.id,
+            kind = claim.kind,
+            cents = claim.cents,
+            expiresAt = claim.expiresAt,
+            nonce = claim.nonce,
+            phone = phone,
+            name = name,
+        )
+        val held = HeldRedeem(
+            requestId = requestId,
+            id = claim.id,
+            kind = claim.kind,
+            cents = claim.cents,
+            expiresAt = claim.expiresAt,
+            nonce = claim.nonce,
+            host = claim.host.ifBlank { book.deskHost },
+            phone = phone,
+            name = name,
+        )
+        persist(
+            book.copy(
+                heldRedeem = held,
+                pendingOps = (book.pendingOps + requestId).distinct(),
+                outboundQueue = (book.outboundQueue + payload).distinct(),
+            ),
+            publish = false,
+        )
+        mesh.publishOps(book.studioId, payload)
+        if (!meshOnline) {
+            mesh.connect(book.studioId, book.deviceId)
+            main.postDelayed({ flushOutbound() }, 1500)
+        }
+        return Result.failure(
+            IllegalArgumentException(
+                if (netOnline || meshOnline) "Confirmando con la manicura…"
+                else "Sin conexión. La recarga o cobro se completará al restablecer internet.",
+            ),
         )
     }
 
     fun quote(claim: TicketClaim): Result<DeskQuote> {
         if (isDesk()) return ledger.quote(claim, System.currentTimeMillis())
-        val host = claim.host.ifBlank { book.deskHost }
-        if (!host.startsWith("http")) {
-            return Result.failure(IllegalArgumentException("No se alcanzó la caja. En la misma Wi-Fi, abre la app de la manicura."))
+        // Por datos móviles usamos el valor firmado en el QR; la manicura valida al canjear.
+        if (claim.cents > 0) {
+            return Result.success(DeskQuote(claim.cents, claim.kind, claim.expiresAt, ""))
         }
-        return DeskClient.quote(host, claim)
+        val host = claim.host.ifBlank { book.deskHost }
+        if (host.startsWith("http")) return DeskClient.quote(host, claim)
+        return Result.failure(IllegalArgumentException("Código sin importe. Pide un QR nuevo a la manicura."))
     }
 
     fun retryHeld() {
         val held = book.heldRedeem ?: return
-        val current = book
-        thread(name = "held-retry", isDaemon = true) {
-            val claim = TicketClaim(held.id, held.kind, held.cents, held.expiresAt, held.nonce, held.host)
-            val result = DeskClient.redeem(held.host, claim, held.phone, held.name, held.requestId)
-            main.post {
-                if (book.heldRedeem?.requestId != held.requestId) return@post
-                result.onSuccess { receipt ->
-                    val key = phoneKey(held.phone)
-                    val others = book.moves.filter { phoneKey(it.phone) != key }
-                    commit(remembered(book.copy(moves = receipt.moves + others, heldRedeem = null), held.phone, held.name, receipt.balance, held.host))
-                }.onFailure { error ->
-                    if (!isOffline(error) && book.heldRedeem?.requestId == current.heldRedeem?.requestId) {
-                        commit(book.copy(heldRedeem = null))
+        if (book.studioId.isBlank()) return
+        val payload = clientWalletOpJson(
+            requestId = held.requestId,
+            ticketId = held.id,
+            kind = held.kind,
+            cents = held.cents,
+            expiresAt = held.expiresAt,
+            nonce = held.nonce,
+            phone = held.phone,
+            name = held.name,
+        )
+        val withQueue = book.copy(
+            outboundQueue = (book.outboundQueue + payload).distinct(),
+            pendingOps = (book.pendingOps + held.requestId).distinct(),
+        )
+        if (withQueue.outboundQueue != book.outboundQueue) persist(withQueue, publish = false)
+        mesh.publishOps(book.studioId, payload)
+        // Fallback LAN si aún hay deskHost HTTP
+        val host = held.host
+        if (host.startsWith("http")) {
+            thread(name = "held-retry-lan", isDaemon = true) {
+                val claim = TicketClaim(held.id, held.kind, held.cents, held.expiresAt, held.nonce, held.host)
+                val result = DeskClient.redeem(host, claim, held.phone, held.name, held.requestId)
+                main.post {
+                    if (book.heldRedeem?.requestId != held.requestId) return@post
+                    result.onSuccess { receipt ->
+                        applyWalletReceipt(held.phone, held.name, host, receipt)
                     }
                 }
             }
         }
+    }
+
+    private fun applyWalletReceipt(phone: String, name: String, host: String, receipt: com.studionails.beauty.network.DeskReceipt) {
+        val key = phoneKey(phone)
+        val others = book.moves.filter { phoneKey(it.phone) != key }
+        val rid = book.heldRedeem?.requestId
+        val cleared = book.copy(
+            moves = receipt.moves + others,
+            heldRedeem = null,
+            confirmedBalance = receipt.balance,
+            pendingOps = book.pendingOps.filterNot { it == rid },
+            outboundQueue = book.outboundQueue.filterNot {
+                rid != null && (it.contains(rid))
+            },
+        )
+        commit(remembered(cleared, phone, name, receipt.balance, host), publish = false)
+        flash = "Billetera actualizada"
+        notice("Billetera", "Operación confirmada. Saldo ${receipt.balance / 100.0}")
     }
 
     fun refreshBalance() {
@@ -378,7 +520,12 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onHostOp(body: String) {
-        val opId = runCatching { JSONObject(body).optString("id") }.getOrDefault("")
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return
+        val opId = root.optString("id")
+        if (root.optString("kind") == "wallet_redeem") {
+            handleHostWallet(root)
+            return
+        }
         val (next, error) = applyClientOp(book, body, System.currentTimeMillis())
         if (error != null) {
             if (opId.isNotBlank()) mesh.publishReject(book.studioId, rejectOpJson(opId, error))
@@ -391,22 +538,138 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun handleHostWallet(root: JSONObject) {
+        val requestId = root.optString("requestId").ifBlank { root.optString("id") }
+        val claim = TicketClaim(
+            id = root.optString("ticketId"),
+            kind = root.optString("ticketKind"),
+            cents = root.optInt("cents"),
+            expiresAt = root.optLong("expiresAt"),
+            nonce = root.optString("nonce"),
+            host = "",
+        )
+        val phone = root.optString("phone")
+        val name = root.optString("name")
+        val redeemed = ledger.redeem(claim, phone, name, requestId, System.currentTimeMillis())
+        redeemed.onSuccess { result ->
+            persist(result.state, publish = true)
+            mesh.publishReject(
+                book.studioId,
+                walletResultJson(requestId, true, result.balance, move = result.move, moves = result.state.moves.filter { phoneKey(it.phone) == phoneKey(phone) }),
+            )
+            flash = "Billetera: operación de clienta"
+            notice("Billetera", "${name.ifBlank { "Clienta" }} · ${if (claim.kind == "topup") "recarga" else "pago"} confirmado.")
+        }.onFailure { err ->
+            mesh.publishReject(
+                book.studioId,
+                walletResultJson(requestId, false, error = err.message ?: "No se pudo completar."),
+            )
+        }
+    }
+
     private fun onClientSnap(body: String) {
         val merged = applySharedSnapshot(book, body) ?: return
-        if (merged.revision != book.revision || merged.appointments != book.appointments) {
-            persist(merged, publish = false)
-            if (flash.contains("Esperando") || flash.contains("enviada") || flash.contains("Cancelación")) {
+        val confirmedIds = merged.appointments.map { it.id }.toSet()
+        val stillPending = merged.pendingOps.filter { id ->
+            if (id.startsWith("cancel:")) {
+                val ap = id.removePrefix("cancel:")
+                merged.appointments.any { it.id == ap && it.status == "booked" }
+            } else {
+                id !in confirmedIds && !id.startsWith("m") // keep wallet request ids until wallet result
+            }
+        }
+        // Quitar de la cola los book ya reflejados en el snapshot
+        val stillQueue = merged.outboundQueue.filter { payload ->
+            val isBook = payload.contains("\"kind\":\"book\"")
+            if (!isBook) return@filter true
+            confirmedIds.none { payload.contains(it) }
+        }
+        val next = merged.copy(pendingOps = stillPending, outboundQueue = stillQueue)
+        if (next.revision != book.revision || next.appointments != book.appointments || next.outboundQueue != book.outboundQueue) {
+            persist(next, publish = false)
+            if (flash.contains("Esperando") || flash.contains("enviada") || flash.contains("Cancelación") || flash.contains("reconectar")) {
                 flash = "Agenda sincronizada."
+                notice("Agenda sincronizada", "Tu reserva quedó registrada en el estudio.")
             }
         }
     }
 
     private fun onClientReject(body: String) {
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return
+        if (json.optString("t") == "wallet" || json.has("balance") && json.has("requestId")) {
+            handleClientWalletResult(json)
+            return
+        }
         val id = json.optString("id")
         val error = json.optString("error", "No se pudo completar.")
-        persist(book.copy(pendingOps = book.pendingOps.filterNot { it == id }), publish = false)
+        persist(
+            book.copy(
+                pendingOps = book.pendingOps.filterNot { it == id },
+                outboundQueue = book.outboundQueue.filterNot { it.contains(id) },
+            ),
+            publish = false,
+        )
         flash = error
+        notice("No se pudo completar", error)
+    }
+
+    private fun handleClientWalletResult(json: JSONObject) {
+        val requestId = json.optString("requestId").ifBlank { json.optString("id") }
+        if (!json.optBoolean("ok")) {
+            persist(
+                book.copy(
+                    heldRedeem = if (book.heldRedeem?.requestId == requestId) null else book.heldRedeem,
+                    pendingOps = book.pendingOps.filterNot { it == requestId },
+                    outboundQueue = book.outboundQueue.filterNot { it.contains(requestId) },
+                ),
+                publish = false,
+            )
+            flash = json.optString("error", "No se pudo completar la operación.")
+            notice("Billetera", flash)
+            return
+        }
+        val balance = json.optInt("balance")
+        val moves = json.optJSONArray("moves")
+        val parsedMoves = mutableListOf<com.studionails.beauty.model.WalletMove>()
+        if (moves != null) {
+            for (i in 0 until moves.length()) {
+                val m = moves.getJSONObject(i)
+                parsedMoves += com.studionails.beauty.model.WalletMove(
+                    id = m.optString("id"),
+                    phone = m.optString("phone"),
+                    name = m.optString("name"),
+                    kind = m.optString("kind"),
+                    cents = m.optInt("cents"),
+                    at = m.optLong("at"),
+                    ticketId = m.optString("ticketId"),
+                    requestId = m.optString("requestId"),
+                )
+            }
+        }
+        val held = book.heldRedeem
+        val phone = held?.phone ?: book.clientPhone
+        val name = held?.name ?: book.clientName
+        val key = phoneKey(phone)
+        val others = book.moves.filter { phoneKey(it.phone) != key }
+        val useMoves = if (parsedMoves.isNotEmpty()) parsedMoves + others else book.moves
+        persist(
+            remembered(
+                book.copy(
+                    moves = useMoves,
+                    heldRedeem = null,
+                    confirmedBalance = balance,
+                    pendingOps = book.pendingOps.filterNot { it == requestId },
+                    outboundQueue = book.outboundQueue.filterNot { it.contains(requestId) },
+                ),
+                phone,
+                name,
+                balance,
+                held?.host ?: book.deskHost,
+            ),
+            publish = false,
+        )
+        flash = "Billetera actualizada"
+        notice("Billetera", "Operación confirmada.")
     }
 
     private fun publishSnapshot(state: BookState) {
@@ -423,6 +686,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         server.stop()
         mesh.disconnect()
+        netMonitor.stop()
     }
 
     private fun remembered(state: BookState, phone: String, name: String, balance: Int, host: String): BookState {
