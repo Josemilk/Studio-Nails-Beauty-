@@ -72,8 +72,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     private val server = DeskServer(ledger, { next -> main.post { persist(next, publish = true) } }, { deskOpen })
     private val mesh = StudioMesh(
         onMessage = { topic, body -> main.post { handleMesh(topic, body) } },
-        onStatus = { online, detail -> main.post { meshOnline = online; meshDetail = detail } },
+        onStatus = { online, detail -> main.post { onMeshStatus(online, detail) } },
     )
+    private val netMonitor = NetMonitor(app) { online -> main.post { onNetStatus(online) } }
 
     var book by mutableStateOf(ledger.attach(ensureIds(store.load())))
         private set
