@@ -19,6 +19,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.layout.ContentScale
+import android.graphics.BitmapFactory
+import androidx.compose.material.icons.outlined.Check
+import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +35,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,7 +118,9 @@ fun StudioRoot(vm: StudioViewModel) {
     }
     val role = vm.book.mode
     val showNav = screen is Screen.Home || screen is Screen.Citas || screen is Screen.Wallet || screen is Screen.History || screen is Screen.Clients
-    Box(Modifier.fillMaxSize().background(Paper), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        AppWallpaper(vm.book.wallpaper)
+
         if (vm.celebrate) {
             ConfettiOverlay { vm.clearCelebrate() }
         }
@@ -138,6 +148,7 @@ fun StudioRoot(vm: StudioViewModel) {
                     Screen.ShareLink -> ShareLinkScreen(vm)
                     Screen.Clients -> ClientsScreen(vm)
                     Screen.Inbox -> InboxScreen(vm)
+                    Screen.Desktop -> DesktopScreen(vm)
                     Screen.AddService -> AddServiceScreen(vm)
                 }
             }
@@ -397,6 +408,8 @@ private fun SettingsScreen(vm: StudioViewModel) {
             Spacer(Modifier.height(12.dp))
             GhostButton("Vincular estudio") { vm.open(Screen.PairStudio) }
         }
+        Spacer(Modifier.height(12.dp))
+        GhostButton("Personalizar Escritorio") { vm.open(Screen.Desktop) }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -827,3 +840,189 @@ private fun ConfettiOverlay(onDone: () -> Unit) {
         }
     }
 }
+
+private val PackWallpapers = listOf(
+    "wp01", "wp02", "wp03", "wp04", "wp05", "wp06", "wp07", "wp08", "wp09",
+    "wp10", "wp11", "wp12", "wp13", "wp14", "wp15", "wp16", "wp17", "wp18",
+)
+
+@Composable
+private fun AppWallpaper(wallpaper: String) {
+    val context = LocalContext.current
+    val bitmap = remember(wallpaper) {
+        loadWallpaperBitmap(context, wallpaper)
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        Box(Modifier.fillMaxSize().background(Paper.copy(alpha = 0.78f)))
+    } else {
+        Box(Modifier.fillMaxSize().background(Paper))
+    }
+}
+
+private fun loadWallpaperBitmap(context: android.content.Context, wallpaper: String): android.graphics.Bitmap? {
+    if (wallpaper.isBlank()) return null
+    return try {
+        when {
+            wallpaper.startsWith("pack:") -> {
+                val id = wallpaper.removePrefix("pack:")
+                context.assets.open("wallpapers/$id.jpg").use { BitmapFactory.decodeStream(it) }
+            }
+            wallpaper.startsWith("file:") -> {
+                val name = wallpaper.removePrefix("file:")
+                val file = File(context.filesDir, "wallpapers/$name")
+                if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+            }
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+@Composable
+private fun DesktopScreen(vm: StudioViewModel) {
+    val context = LocalContext.current
+    val current = vm.book.wallpaper
+    var selected by remember(current) { mutableStateOf(current) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val dir = File(context.filesDir, "wallpapers").apply { mkdirs() }
+            val out = File(dir, "custom.jpg")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+            selected = "file:custom.jpg"
+        } catch (_: Exception) {
+            // ignore
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        ScreenTitle("Personalizar Escritorio") { vm.open(Screen.Settings) }
+        Text(
+            "Elige el color por defecto o una imagen del pack. Se aplica a todas las pantallas.",
+            color = Soft,
+            fontFamily = Sans,
+            fontSize = 16.sp,
+            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+        )
+        // Default color swatch
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Card)
+                .border(2.dp, if (selected.isBlank()) Accent else Line, RoundedCornerShape(18.dp))
+                .clickable { selected = "" }
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Paper)
+                    .border(1.dp, Line, RoundedCornerShape(12.dp)),
+            )
+            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                Text("Color por defecto", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("Papel cálido del estudio", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+            }
+            if (selected.isBlank()) {
+                Icon(Icons.Outlined.Check, contentDescription = null, tint = Accent)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Pack de imágenes", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Spacer(Modifier.height(10.dp))
+        // Grid of pack + add
+        val columns = 3
+        val cells = PackWallpapers + listOf("__add__")
+        cells.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { id ->
+                    Box(Modifier.weight(1f).aspectRatio(0.72f)) {
+                        if (id == "__add__") {
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Card)
+                                    .border(1.dp, Line, RoundedCornerShape(16.dp))
+                                    .clickable { gallery.launch("image/*") },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = "Galería", tint = Accent, modifier = Modifier.size(32.dp))
+                                Text("Galería", color = Soft, fontFamily = Sans, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        } else {
+                            val key = "pack:$id"
+                            val bmp = remember(id) {
+                                try {
+                                    context.assets.open("wallpapers/$id.jpg").use { BitmapFactory.decodeStream(it) }
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(2.dp, if (selected == key) Accent else Line, RoundedCornerShape(16.dp))
+                                    .clickable { selected = key },
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize().background(Peach))
+                                }
+                                if (selected == key) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(100))
+                                            .background(Accent),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = Paper, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // fill empty cells in last row
+                repeat(columns - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        // Custom preview if selected
+        if (selected.startsWith("file:")) {
+            Text("Imagen de tu galería seleccionada.", color = Soft, fontFamily = Sans, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        PrimaryButton("Aplicar") {
+            vm.setWallpaper(selected)
+            vm.open(Screen.Home)
+        }
+        Spacer(Modifier.height(12.dp))
+        GhostButton("Cancelar") { vm.open(Screen.Settings) }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+

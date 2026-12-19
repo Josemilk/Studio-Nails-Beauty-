@@ -166,6 +166,8 @@ data class BookState(
     val pendingOps: List<String> = emptyList(),
     /** Cola de mensajes MQTT (JSON completo) pendientes de enviar al reconectar. */
     val outboundQueue: List<String> = emptyList(),
+    /** Fondo de app: vacío = color papel; pack:wp01; file:nombre.jpg */
+    val wallpaper: String = "",
 )
 
 private val Months = listOf(
@@ -702,6 +704,7 @@ fun BookState.toJson(): String {
     root.put("revision", revision)
     root.put("pendingOps", JSONArray(pendingOps))
     root.put("outboundQueue", JSONArray(outboundQueue))
+    root.put("wallpaper", wallpaper)
     root.put("settings", JSONObject().apply {
         put("code", settings.code)
         put("ownerName", settings.ownerName)
@@ -882,6 +885,7 @@ fun parseBook(raw: String): BookState {
         revision = root.optInt("revision"),
         pendingOps = root.optJSONArray("pendingOps").toStringList(),
         outboundQueue = root.optJSONArray("outboundQueue").toStringList(),
+        wallpaper = root.optString("wallpaper"),
     )
 }
 
@@ -1089,6 +1093,7 @@ fun applySharedSnapshot(state: BookState, raw: String): BookState? {
                 pending.any { id -> payload.contains(id) }
             },
             heldRedeem = state.heldRedeem,
+            wallpaper = state.wallpaper,
             confirmedBalance = if (state.mode == Role.client) {
                 val key = phoneKey(state.clientPhone)
                 moves.filter { phoneKey(it.phone) == key }.fold(0) { acc, m ->

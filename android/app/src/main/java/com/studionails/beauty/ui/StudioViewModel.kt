@@ -61,6 +61,7 @@ sealed interface Screen {
     data object ShareLink : Screen
     data object Clients : Screen
     data object Inbox : Screen
+    data object Desktop : Screen
     data object AddService : Screen
 }
 
@@ -197,6 +198,11 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearCelebrate() {
         celebrate = false
+    }
+
+    fun setWallpaper(value: String) {
+        persist(book.copy(wallpaper = value), publish = false)
+        flash = if (value.isBlank()) "Fondo por defecto" else "Escritorio actualizado"
     }
 
     fun clearInbox() {
