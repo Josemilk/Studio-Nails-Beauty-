@@ -334,7 +334,7 @@ private fun HomeScreen(vm: StudioViewModel) {
                         .clip(RoundedCornerShape(16.dp))
                         .background(Card)
                         .border(1.dp, Line, RoundedCornerShape(16.dp))
-                        .clickable { vm.open(Screen.Detail(ap.id, Screen.Home)) }
+                        .clickable { vm.open(Screen.Detail(ap.id, "home")) }
                         .padding(14.dp),
                 ) {
                     Text(ap.name, fontFamily = Sans, fontWeight = FontWeight.SemiBold)
