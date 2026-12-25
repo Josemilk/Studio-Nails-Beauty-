@@ -47,6 +47,7 @@ sealed interface Screen {
     data object Home : Screen
     data class Citas(val serviceId: String? = null) : Screen
     data object Wallet : Screen
+    data object Prices : Screen
     data object History : Screen
     data object Services : Screen
     data class Detail(val id: String, val back: String) : Screen
@@ -200,6 +201,32 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         celebrate = false
     }
 
+    fun upsertPriceService(id: String?, name: String, cents: Int, photo: String) {
+        val clean = name.trim()
+        if (clean.length < 2) {
+            flash = "Escribe el nombre del servicio"
+            return
+        }
+        if (cents < 0) {
+            flash = "Precio inválido"
+            return
+        }
+        val list = book.priceServices.toMutableList()
+        val sid = id?.ifBlank { null } ?: ("ps" + System.currentTimeMillis().toString(36))
+        val idx = list.indexOfFirst { it.id == sid }
+        val item = com.studionails.beauty.model.PriceService(sid, clean, cents, photo)
+        if (idx >= 0) list[idx] = item else list += item
+        persist(book.copy(priceServices = list, revision = book.revision + 1), publish = true)
+        flash = "Precio guardado"
+    }
+
+    fun removePriceService(id: String) {
+        persist(
+            book.copy(priceServices = book.priceServices.filterNot { it.id == id }, revision = book.revision + 1),
+            publish = true,
+        )
+    }
+
     fun setWallpaper(value: String) {
         persist(book.copy(wallpaper = value), publish = false)
         flash = if (value.isBlank()) "Fondo por defecto" else "Escritorio actualizado"
@@ -207,6 +234,11 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearInbox() {
         persist(com.studionails.beauty.model.clearInbox(book), publish = false)
+    }
+
+    fun markFiredNoticeRead(id: String) {
+        if (id.isBlank() || id in book.readIds) return
+        persist(book.copy(readIds = book.readIds + id), publish = false)
     }
 
     fun markInboxRead(id: String) {
@@ -618,13 +650,10 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             when {
                 hadCancel && !stillCancel -> {
                     flash = "Cita cancelada"
-                    notice("Cita cancelada", "Tu cancelación fue confirmada por el estudio.")
+                    // Un solo aviso: el Notice estable cancel-{id} + readIds evita repetición
                 }
                 flash.contains("Esperando") || flash.contains("enviada") || flash.contains("Cancelación") || flash.contains("reconectar") || flash == "En espera" -> {
-                    if (!stillCancel) {
-                        flash = "Agenda sincronizada"
-                        notice("Agenda sincronizada", "Cambios confirmados en el estudio.")
-                    }
+                    if (!stillCancel) flash = "Agenda sincronizada"
                 }
             }
         }
@@ -768,8 +797,13 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         store.save(absorbed)
         val context = getApplication<Application>()
         Reminders.sync(context, absorbed)
-        Reminders.flashNew(context, previous, absorbed)
-        val next = absorbed
+        val shown = Reminders.flashNew(context, previous, absorbed)
+        var next = absorbed
+        if (shown.isNotEmpty()) {
+            next = next.copy(readIds = (next.readIds + shown).distinct())
+            book = next
+            store.save(next)
+        }
         if (publish && isHost(next)) publishSnapshot(next)
         if (next.studioId.isNotBlank() && next.deviceId.isNotBlank() &&
             (previous.studioId != next.studioId || previous.deviceId != next.deviceId)

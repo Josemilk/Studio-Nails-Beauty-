@@ -82,6 +82,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.studionails.beauty.model.parseMoney
+import com.studionails.beauty.model.formatMoney
 import com.studionails.beauty.model.Role
 import com.studionails.beauty.model.Services
 import com.studionails.beauty.model.appointmentMinutes
@@ -123,7 +125,7 @@ fun StudioRoot(vm: StudioViewModel) {
         }
     }
     val role = vm.book.mode
-    val showNav = screen is Screen.Home || screen is Screen.Citas || screen is Screen.Wallet || screen is Screen.History || screen is Screen.Clients
+    val showNav = screen is Screen.Home || screen is Screen.Citas || screen is Screen.Prices || screen is Screen.Wallet || screen is Screen.History || screen is Screen.Clients
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         AppWallpaper(vm.book.wallpaper)
 
@@ -139,6 +141,7 @@ fun StudioRoot(vm: StudioViewModel) {
                     Screen.Gate -> GateScreen(vm)
                     Screen.Home -> HomeScreen(vm)
                     is Screen.Citas -> CitasScreen(vm, screen.serviceId)
+                    Screen.Prices -> PricesScreen(vm)
                     Screen.Wallet -> WalletHome(vm)
                     Screen.History -> HistoryScreen(vm)
                     Screen.Services -> ServicesScreen(vm)
@@ -163,6 +166,7 @@ fun StudioRoot(vm: StudioViewModel) {
                     role = role,
                     tab = when (screen) {
                         is Screen.Citas -> "citas"
+                        Screen.Prices -> "prices"
                         Screen.Wallet -> "wallet"
                         Screen.History -> "history"
                         Screen.Clients -> "clients"
@@ -173,6 +177,7 @@ fun StudioRoot(vm: StudioViewModel) {
                         vm.open(
                             when (tab) {
                                 "citas" -> Screen.Citas()
+                                "prices" -> Screen.Prices
                                 "wallet" -> Screen.Wallet
                                 "history" -> Screen.History
                                 "clients" -> Screen.Clients
@@ -298,7 +303,10 @@ private fun HomeScreen(vm: StudioViewModel) {
         OutlinedSearch(query) { query = it }
         if (notice != null) {
             Column(
-                Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Peach).clickable { vm.open(Screen.Citas()) }.padding(16.dp),
+                Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Peach).clickable {
+                    vm.markFiredNoticeRead(notice.id)
+                    vm.open(Screen.Citas())
+                }.padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Notifications, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
@@ -519,7 +527,7 @@ private fun BottomNav(role: Role?, tab: String, badge: Int, onTab: (String) -> U
         add(Triple("home", "Inicio", Icons.Outlined.Home))
         add(Triple("citas", "Citas", Icons.Outlined.CalendarMonth))
         if (role == Role.manicurist) add(Triple("clients", "Clientes", Icons.Outlined.People))
-        add(Triple("wallet", "Billetera", Icons.Outlined.AccountBalanceWallet))
+        add(Triple("prices", "Precios", Icons.Outlined.AttachMoney))
         add(Triple("history", "Historial", Icons.Outlined.History))
     }
     val transition = rememberInfiniteTransition(label = "borde")
@@ -571,6 +579,7 @@ private fun BottomNav(role: Role?, tab: String, badge: Int, onTab: (String) -> U
                     "home" -> Terracota
                     "citas" -> RosaVino
                     "clients" -> Borgoña
+                    "prices" -> Dorado
                     "wallet" -> Dorado
                     else -> Color(0xFF7A4A3A)
                 }
@@ -1117,3 +1126,171 @@ private fun DesktopScreen(vm: StudioViewModel) {
     }
 }
 
+
+@Composable
+private fun PricesScreen(vm: StudioViewModel) {
+    val book = vm.book
+    val role = book.mode ?: Role.client
+    val isHost = role == Role.manicurist
+    var expanded by remember { mutableStateOf<String?>(null) }
+    var draftName by remember { mutableStateOf("") }
+    var draftPrice by remember { mutableStateOf("") }
+    var draftPhoto by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val id = "psimg" + System.currentTimeMillis().toString(36)
+            val dir = java.io.File(context.filesDir, "prices").apply { mkdirs() }
+            val out = java.io.File(dir, "$id.jpg")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+            draftPhoto = "file:prices/$id.jpg"
+        } catch (_: Exception) {
+        }
+    }
+
+    fun openEdit(id: String?, name: String, cents: Int, photo: String) {
+        editingId = id
+        draftName = name
+        draftPrice = if (cents > 0) (cents / 100.0).let { if (it == it.toLong().toDouble()) it.toLong().toString() else "%.2f".format(it) } else ""
+        draftPhoto = photo
+        expanded = id ?: "__new__"
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+            Text("Precios", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
+            Text(
+                if (isHost) "Tarjetas de servicios y precios. Toca una para editar." else "Lista de servicios y precios del estudio.",
+                color = Soft,
+                fontFamily = Sans,
+                fontSize = 16.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+            )
+            if (book.priceServices.isEmpty()) {
+                Text(
+                    if (isHost) "Todavía no hay precios. Usa + para agregar." else "La manicura aún no publicó precios.",
+                    color = Soft,
+                    fontFamily = Sans,
+                    fontSize = 17.sp,
+                )
+            }
+            book.priceServices.forEach { item ->
+                val open = expanded == item.id
+                Column(
+                    Modifier
+                        .padding(bottom = 12.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Card)
+                        .border(1.dp, if (open) Accent else Line, RoundedCornerShape(18.dp))
+                        .clickable {
+                            if (!isHost) return@clickable
+                            if (open) expanded = null
+                            else openEdit(item.id, item.name, item.cents, item.photo)
+                        }
+                        .padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Peach)) {
+                            if (item.photo.isNotBlank()) {
+                                StudioPhoto(item.photo, Modifier.fillMaxSize(), item.name)
+                            }
+                        }
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text(item.name, fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                            Text(formatMoney(item.cents), color = Soft, fontFamily = Sans, fontSize = 15.sp)
+                        }
+                    }
+                    if (isHost && open) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Peach)
+                                    .clickable { picker.launch("image/*") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (draftPhoto.isNotBlank()) StudioPhoto(draftPhoto, Modifier.fillMaxSize(), draftName)
+                                else Icon(Icons.Outlined.AttachFile, contentDescription = "Imagen", tint = Accent)
+                            }
+                            Text("  Imagen (presilla)", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        PaperField("Nombre", draftName, { draftName = it })
+                        Spacer(Modifier.height(8.dp))
+                        PaperField("Precio", draftPrice, { draftPrice = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
+                        Spacer(Modifier.height(12.dp))
+                        PrimaryButton("Guardar") {
+                            val cents = parseMoney(draftPrice) ?: 0
+                            vm.upsertPriceService(editingId, draftName, cents, draftPhoto)
+                            expanded = null
+                        }
+                        if (editingId != null) {
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton("Eliminar") {
+                                vm.removePriceService(editingId!!)
+                                expanded = null
+                            }
+                        }
+                    }
+                }
+            }
+            // form nuevo
+            if (isHost && expanded == "__new__") {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Card)
+                        .border(1.dp, Accent, RoundedCornerShape(18.dp))
+                        .padding(12.dp),
+                ) {
+                    Text("Nuevo servicio", fontFamily = Sans, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).background(Peach).clickable { picker.launch("image/*") },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (draftPhoto.isNotBlank()) StudioPhoto(draftPhoto, Modifier.fillMaxSize(), "nuevo")
+                            else Icon(Icons.Outlined.AttachFile, contentDescription = null, tint = Accent)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    PaperField("Nombre", draftName, { draftName = it })
+                    Spacer(Modifier.height(8.dp))
+                    PaperField("Precio", draftPrice, { draftPrice = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton("Guardar") {
+                        val cents = parseMoney(draftPrice) ?: 0
+                        vm.upsertPriceService(null, draftName, cents, draftPhoto)
+                        expanded = null
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    GhostButton("Cancelar") { expanded = null }
+                }
+            }
+            Spacer(Modifier.height(80.dp))
+        }
+        if (isHost) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(100))
+                    .background(Accent)
+                    .clickable { openEdit(null, "", 0, "") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = "Agregar", tint = OnAccent)
+            }
+        }
+    }
+}

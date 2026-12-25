@@ -78,6 +78,13 @@ data class Appointment(
 
 data class StudioClient(val id: String, val name: String, val phone: String)
 
+data class PriceService(
+    val id: String,
+    val name: String,
+    val cents: Int,
+    val photo: String = "",
+)
+
 data class CustomService(
     val id: String,
     val name: String,
@@ -168,6 +175,7 @@ data class BookState(
     val outboundQueue: List<String> = emptyList(),
     /** Fondo de app: vacío = color papel; pack:wp01; file:nombre.jpg */
     val wallpaper: String = "",
+    val priceServices: List<PriceService> = emptyList(),
 )
 
 private val Months = listOf(
@@ -705,6 +713,11 @@ fun BookState.toJson(): String {
     root.put("pendingOps", JSONArray(pendingOps))
     root.put("outboundQueue", JSONArray(outboundQueue))
     root.put("wallpaper", wallpaper)
+    root.put("priceServices", JSONArray().apply {
+        priceServices.forEach { s ->
+            put(JSONObject().put("id", s.id).put("name", s.name).put("cents", s.cents).put("photo", s.photo))
+        }
+    })
     root.put("settings", JSONObject().apply {
         put("code", settings.code)
         put("ownerName", settings.ownerName)
@@ -886,6 +899,7 @@ fun parseBook(raw: String): BookState {
         pendingOps = root.optJSONArray("pendingOps").toStringList(),
         outboundQueue = root.optJSONArray("outboundQueue").toStringList(),
         wallpaper = root.optString("wallpaper"),
+        priceServices = root.optJSONArray("priceServices").toPriceServiceList(),
     )
 }
 
@@ -910,6 +924,16 @@ private fun String.toRole() = when (this) {
     "manicurist" -> Role.manicurist
     "client" -> Role.client
     else -> null
+}
+
+private fun JSONArray?.toPriceServiceList(): List<PriceService> {
+    if (this == null) return emptyList()
+    return (0 until length()).mapNotNull { i ->
+        val o = optJSONObject(i) ?: return@mapNotNull null
+        val id = o.optString("id")
+        if (id.isBlank()) return@mapNotNull null
+        PriceService(id, o.optString("name"), o.optInt("cents"), o.optString("photo"))
+    }
 }
 
 private fun JSONArray?.toNoticeList(): List<AppNotice> {
@@ -989,6 +1013,11 @@ fun sharedSnapshotJson(state: BookState): String {
                 put("expiresAt", ticket.expiresAt)
                 put("nonce", "")
             })
+        }
+    })
+    root.put("priceServices", JSONArray().apply {
+        state.priceServices.forEach { s ->
+            put(JSONObject().put("id", s.id).put("name", s.name).put("cents", s.cents).put("photo", s.photo))
         }
     })
     root.put("moves", JSONArray().apply {
@@ -1114,6 +1143,7 @@ fun applySharedSnapshot(state: BookState, raw: String): BookState? {
             },
             heldRedeem = state.heldRedeem,
             wallpaper = state.wallpaper,
+            priceServices = root.optJSONArray("priceServices")?.toPriceServiceList() ?: state.priceServices,
             confirmedBalance = if (state.mode == Role.client) {
                 val key = phoneKey(state.clientPhone)
                 moves.filter { phoneKey(it.phone) == key }.fold(0) { acc, m ->

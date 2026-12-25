@@ -43,12 +43,17 @@ object Reminders {
         prefs.edit().putStringSet("ids", ids).apply()
     }
 
-    fun flashNew(context: Context, before: BookState, after: BookState) {
+    fun flashNew(context: Context, before: BookState, after: BookState): List<String> {
         val old = noticesFor(before).map { it.id }.toSet()
         val now = System.currentTimeMillis()
+        val shown = mutableListOf<String>()
         noticesFor(after)
-            .filter { it.id !in old && it.at <= now + 2_000 }
-            .forEach { show(context, it.id.hashCode(), it.title, it.body) }
+            .filter { it.id !in old && it.id !in after.readIds && it.at <= now + 2_000 }
+            .forEach {
+                show(context, it.id.hashCode(), it.title, it.body)
+                shown += it.id
+            }
+        return shown
     }
 
     fun show(context: Context, id: Int, title: String, body: String) {

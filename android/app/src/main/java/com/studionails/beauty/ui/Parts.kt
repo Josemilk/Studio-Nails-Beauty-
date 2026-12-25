@@ -57,7 +57,9 @@ fun StudioPhoto(name: String, modifier: Modifier = Modifier, description: String
     val bitmap = remember(name) {
         try {
             if (name.startsWith("file:")) {
-                val file = java.io.File(context.filesDir, "services/${name.removePrefix("file:")}")
+                val rel = name.removePrefix("file:")
+                val file = if (rel.contains("/")) java.io.File(context.filesDir, rel)
+                else java.io.File(context.filesDir, "services/$rel")
                 android.graphics.BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
             } else {
                 context.assets.open("studio/$name").use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap()
