@@ -57,6 +57,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.outlined.Attachment
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.People
@@ -527,7 +529,7 @@ private fun BottomNav(role: Role?, tab: String, badge: Int, onTab: (String) -> U
         add(Triple("home", "Inicio", Icons.Outlined.Home))
         add(Triple("citas", "Citas", Icons.Outlined.CalendarMonth))
         if (role == Role.manicurist) add(Triple("clients", "Clientes", Icons.Outlined.People))
-        add(Triple("prices", "Precios", Icons.Outlined.AttachMoney))
+        add(Triple("prices", "Precios", Icons.Filled.AttachMoney))
         add(Triple("history", "Historial", Icons.Outlined.History))
     }
     val transition = rememberInfiniteTransition(label = "borde")
@@ -1217,7 +1219,7 @@ private fun PricesScreen(vm: StudioViewModel) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (draftPhoto.isNotBlank()) StudioPhoto(draftPhoto, Modifier.fillMaxSize(), draftName)
-                                else Icon(Icons.Outlined.AttachFile, contentDescription = "Imagen", tint = Accent)
+                                else Icon(Icons.Outlined.Attachment, contentDescription = "Imagen", tint = Accent)
                             }
                             Text("  Imagen (presilla)", color = Soft, fontFamily = Sans, fontSize = 14.sp)
                         }
@@ -1259,7 +1261,7 @@ private fun PricesScreen(vm: StudioViewModel) {
                             contentAlignment = Alignment.Center,
                         ) {
                             if (draftPhoto.isNotBlank()) StudioPhoto(draftPhoto, Modifier.fillMaxSize(), "nuevo")
-                            else Icon(Icons.Outlined.AttachFile, contentDescription = null, tint = Accent)
+                            else Icon(Icons.Outlined.Attachment, contentDescription = null, tint = Accent)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
