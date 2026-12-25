@@ -339,13 +339,13 @@ fun ScanScreen(vm: StudioViewModel, kind: String) {
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         busy = false
                         result.onSuccess { left ->
-                            done = if (kind == "topup") "Listo. Tu saldo es ${formatMoney(left)}." else "Pagado. Tu saldo es ${formatMoney(left)}."
+                            done = if (kind == "topup") "Recarga exitosa" else "Pago exitoso"
                         }.onFailure {
                             val msg = it.message.orEmpty().ifBlank { "No se pudo confirmar." }
                             val waiting = msg.contains("Confirmando") || msg.contains("Sin conexión") || msg.contains("reconectar")
                             if (!waiting) vm.commit(vm.book.copy(heldRedeem = null))
                             if (waiting) {
-                                done = msg
+                                done = "En espera"
                                 error = ""
                             } else {
                                 error = msg
@@ -357,7 +357,7 @@ fun ScanScreen(vm: StudioViewModel, kind: String) {
             return@Column
         }
         if (pending != null && busy) {
-            Text("Consultando el teléfono de la manicura…", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 24.dp))
+            Text("En espera…", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 24.dp))
             return@Column
         }
         Text("Apunta al código de la manicura.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))

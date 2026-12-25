@@ -1,4 +1,17 @@
 package com.studionails.beauty.ui
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -122,14 +135,48 @@ private val MaterialBody = androidx.compose.ui.text.TextStyle(fontFamily = Sans,
 
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent, disabledContainerColor = Line, disabledContentColor = Soft),
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val depth by animateDpAsState(if (pressed && enabled) 1.dp else 8.dp, label = "depth")
+    val y by animateDpAsState(if (pressed && enabled) 3.dp else 0.dp, label = "pressY")
+    val scale by animateFloatAsState(if (pressed && enabled) 0.97f else 1f, label = "scale")
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .offset(y = y)
+            .shadow(depth, RoundedCornerShape(16.dp), ambientColor = Ink.copy(alpha = 0.28f), spotColor = Accent.copy(alpha = 0.35f))
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        if (enabled) Accent.copy(alpha = 0.95f) else Line,
+                        if (enabled) Accent else Line.copy(alpha = 0.7f),
+                    )
+                )
+            )
+            .border(BorderStroke(1.dp, GlassTop), RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sans)
+        // glass shine
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f), Color.Transparent)
+                    )
+                )
+        )
+        Text(
+            text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = Sans,
+            color = if (enabled) OnAccent else Soft,
+        )
     }
 }
 

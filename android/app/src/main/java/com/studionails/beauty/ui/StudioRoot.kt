@@ -1,4 +1,10 @@
 package com.studionails.beauty.ui
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 
 import androidx.activity.compose.BackHandler
 
@@ -255,6 +261,15 @@ private fun HomeScreen(vm: StudioViewModel) {
     val name = if (role == Role.client) book.clientName.trim().substringBefore(" ").ifBlank { "Ana" } else book.settings.ownerName
     val q = query.trim().lowercase()
     val services = servicesOf(book).filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    val matches = if (q.isNotEmpty()) {
+        book.appointments.filter {
+            it.status == "booked" && (
+                it.name.lowercase().contains(q) ||
+                it.phone.contains(q) ||
+                prettyPhone(it.phone).lowercase().contains(q)
+            )
+        }
+    } else emptyList()
     val cards = if (q.isEmpty()) services.take(2) else services
     val people = if (role == Role.manicurist && q.isNotEmpty()) {
         book.appointments.filter { it.status == "booked" && it.name.lowercase().contains(q) }
@@ -308,11 +323,31 @@ private fun HomeScreen(vm: StudioViewModel) {
             }
         }
         Spacer(Modifier.height(12.dp))
+        // resultados de clientas/citas si hay texto
+        if (q.isNotEmpty() && matches.isNotEmpty()) {
+            Text("Citas", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
+            matches.take(8).forEach { ap ->
+                Column(
+                    Modifier
+                        .padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Card)
+                        .border(1.dp, Line, RoundedCornerShape(16.dp))
+                        .clickable { vm.open(Screen.Detail(ap.id, Screen.Home)) }
+                        .padding(14.dp),
+                ) {
+                    Text(ap.name, fontFamily = Sans, fontWeight = FontWeight.SemiBold)
+                    Text("${ap.date} · ${ap.time}", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            servicesOf(book).forEach { service ->
+            services.forEach { service ->
                 Box(
                     Modifier.width(168.dp).height(200.dp).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable {
                         vm.open(Screen.Citas(service.id))
@@ -487,20 +522,76 @@ private fun BottomNav(role: Role?, tab: String, badge: Int, onTab: (String) -> U
         add(Triple("wallet", "Billetera", Icons.Outlined.AccountBalanceWallet))
         add(Triple("history", "Historial", Icons.Outlined.History))
     }
-    Row(
-        modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Card).border(1.dp, Champagne.copy(alpha = 0.45f), RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+    val transition = rememberInfiniteTransition(label = "borde")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(3800, easing = LinearEasing), RepeatMode.Restart),
+        label = "angle",
+    )
+    val intensity by transition.animateFloat(
+        initialValue = 0.6f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1900), RepeatMode.Reverse),
+        label = "intensity",
+    )
+    Box(
+        modifier
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .fillMaxWidth()
+            .drawBehind {
+                val rad = Math.toRadians(angle.toDouble())
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val r = size.width
+                val start = Offset(c.x + (kotlin.math.cos(rad) * r).toFloat(), c.y + (kotlin.math.sin(rad) * r).toFloat())
+                val end = Offset(c.x - (kotlin.math.cos(rad) * r).toFloat(), c.y - (kotlin.math.sin(rad) * r).toFloat())
+                val brush = Brush.linearGradient(
+                    listOf(
+                        Terracota.copy(alpha = intensity),
+                        RosaVino,
+                        Borgoña.copy(alpha = intensity),
+                        Dorado,
+                        Color(0xFFFF8A65),
+                        Terracota.copy(alpha = intensity),
+                    ),
+                    start,
+                    end,
+                )
+                drawRoundRect(brush, cornerRadius = CornerRadius(32.dp.toPx()), style = Stroke(9.dp.toPx()), alpha = 0.20f * intensity)
+                drawRoundRect(brush, cornerRadius = CornerRadius(32.dp.toPx()), style = Stroke(2.5.dp.toPx()))
+            }
+            .clip(RoundedCornerShape(32.dp))
+            .background(Color.White.copy(alpha = 0.96f))
+            .padding(vertical = 8.dp),
     ) {
-        items.forEach { (id, label, icon) ->
-            val active = tab == id
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onTab(id) }.padding(vertical = 4.dp)) {
-                Box {
-                    Icon(icon as ImageVector, contentDescription = label, tint = if (active) Accent else Faint)
-                    if (id == "citas" && badge > 0) {
-                        Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(RoundedCornerShape(100)).background(Accent))
-                    }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            items.forEach { (id, label, icon) ->
+                val active = tab == id
+                val color = when (id) {
+                    "home" -> Terracota
+                    "citas" -> RosaVino
+                    "clients" -> Borgoña
+                    "wallet" -> Dorado
+                    else -> Color(0xFF7A4A3A)
                 }
-                Text(label, color = if (active) Accent else Faint, fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable { onTab(id) }.padding(vertical = 4.dp, horizontal = 4.dp),
+                ) {
+                    Box {
+                        Icon(icon as ImageVector, contentDescription = label, tint = if (active) color else Color(0xFFB09A92))
+                        if (id == "citas" && badge > 0) {
+                            Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(RoundedCornerShape(100)).background(Terracota))
+                        }
+                    }
+                    Text(
+                        label,
+                        color = if (active) color else Color(0xFFB09A92),
+                        fontFamily = Sans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                    )
+                }
             }
         }
     }
@@ -859,7 +950,7 @@ private fun AppWallpaper(wallpaper: String) {
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
         )
-        Box(Modifier.fillMaxSize().background(Paper.copy(alpha = 0.78f)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.08f)))
     } else {
         Box(Modifier.fillMaxSize().background(Paper))
     }

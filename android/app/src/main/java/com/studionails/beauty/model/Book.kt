@@ -441,11 +441,11 @@ data class BookInput(
 
 fun book(state: BookState, input: BookInput): Result<BookState> {
     val name = input.name.trim()
-    val phone = digits(input.phone)
+    val phone = phoneKey(input.phone)
     val service = serviceById(input.serviceId, state.customServices) ?: return Result.failure(IllegalArgumentException("Elige un servicio."))
     if (input.time.isBlank()) return Result.failure(IllegalArgumentException("Elige una hora."))
     if (name.length < 2) return Result.failure(IllegalArgumentException("Escribe el nombre."))
-    if (phone.length < 10 || phone.length > 15) return Result.failure(IllegalArgumentException("El teléfono necesita 10 dígitos."))
+    if (!isValidCubaPhone(phone)) return Result.failure(IllegalArgumentException("Escribe los 8 dígitos después de +53."))
     if (!isWorkDay(input.date, state.settings)) return Result.failure(IllegalArgumentException("Ese día la mesa está cerrada."))
     if (isBlocked(state, input.date)) return Result.failure(IllegalArgumentException("Ese día está bloqueado."))
     if (isSlotClosed(state, input.date, input.time)) return Result.failure(IllegalArgumentException("Esa hora está cerrada."))
@@ -1073,15 +1073,35 @@ fun applySharedSnapshot(state: BookState, raw: String): BookState? {
                 requestId = item.optString("requestId"),
             )
         }
-        val landed = appointments.map { it.id }.toSet() + moves.map { it.requestId }.toSet()
+        val pendingCancelIds = state.pendingOps
+            .filter { it.startsWith("cancel:") }
+            .map { it.removePrefix("cancel:") }
+            .toSet()
+        // Conserva cancelaciones optimistas locales hasta ACK (status cancelled en el host)
+        val mergedAppointments = appointments.map { ap ->
+            if (ap.id in pendingCancelIds && ap.status == "booked") {
+                state.appointments.find { it.id == ap.id && it.status == "cancelled" }
+                    ?: ap.copy(status = "cancelled", cancelledBy = Role.client)
+            } else ap
+        }
+        val bookedIds = mergedAppointments.filter { it.status == "booked" }.map { it.id }.toSet()
+        val allIds = mergedAppointments.map { it.id }.toSet()
+        val moveReq = moves.map { it.requestId }.filter { it.isNotBlank() }.toSet()
         val pending = state.pendingOps.filter { id ->
-            val key = if (id.startsWith("cancel:")) id.removePrefix("cancel:") else id
-            key !in landed
+            when {
+                id.startsWith("cancel:") -> {
+                    val ap = id.removePrefix("cancel:")
+                    val found = mergedAppointments.find { it.id == ap }
+                    // ACK: solo se borra cuando el host ya la tiene cancelada o desapareció
+                    found != null && found.status == "booked"
+                }
+                else -> id !in allIds && id !in moveReq
+            }
         }
         state.copy(
             revision = revision,
             settings = settings,
-            appointments = appointments,
+            appointments = mergedAppointments,
             blocked = root.optJSONArray("blocked").toStringList(),
             closedSlots = root.optJSONArray("closedSlots").toStringList(),
             clients = clients,

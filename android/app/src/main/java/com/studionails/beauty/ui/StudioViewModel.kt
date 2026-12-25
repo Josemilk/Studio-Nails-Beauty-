@@ -332,20 +332,33 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             onDone("Primero vincula el estudio.")
             return
         }
+        val existing = book.appointments.find { it.id == appointmentId }
+        if (existing == null || existing.status != "booked") {
+            onDone("Esa cita ya no está activa.")
+            return
+        }
         val opId = "cancel:$appointmentId"
         val payload = clientCancelOpJson(opId, appointmentId, Role.client, now)
+        // Optimista local: pasa a historial como cancelada; cola hasta ACK del host
+        val local = cancel(book, appointmentId, Role.client, now)
         persist(
-            book.copy(
+            local.copy(
                 pendingOps = (book.pendingOps + opId).distinct(),
                 outboundQueue = (book.outboundQueue + payload).distinct(),
             ),
             publish = false,
         )
         mesh.publishOps(book.studioId, payload)
-        flash = if (netOnline || meshOnline) "Cancelación enviada…" else "Sin red. Se enviará al reconectar."
-        notice("Cancelación enviada", "Pediste cancelar tu cita. Se enviará al restablecer conexión si hace falta.")
+        if (netOnline || meshOnline) {
+            flash = "En espera"
+            notice("En espera", "Cancelación en curso. Se confirma al llegar al estudio.")
+        } else {
+            flash = "En espera"
+            notice("En espera", "Sin conexión. La cancelación se enviará al reconectar.")
+        }
         onDone("")
-        if (!meshOnline) main.postDelayed({ flushOutbound() }, 2000)
+        main.postDelayed({ flushOutbound() }, 1200)
+        main.postDelayed({ flushOutbound() }, 4000)
     }
 
     fun issueTicket(kind: String, cents: Int, phone: String, name: String): Result<WalletTicket> {
@@ -540,8 +553,14 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (next.revision != book.revision) {
             persist(next, publish = true)
-            flash = "Agenda actualizada desde una clienta."
-            notice("Nueva cita", "Una clienta agendó o canceló un turno.")
+            val kind = runCatching { org.json.JSONObject(body).optString("kind") }.getOrDefault("")
+            if (kind == "cancel") {
+                flash = "Cita cancelada por clienta"
+                notice("Cita cancelada", "Una clienta canceló su turno.")
+            } else {
+                flash = "Agenda actualizada"
+                notice("Nueva cita", "Una clienta agendó un turno.")
+            }
         }
     }
 
@@ -592,11 +611,21 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             confirmedIds.none { payload.contains(it) }
         }
         val next = merged.copy(pendingOps = stillPending, outboundQueue = stillQueue)
-        if (next.revision != book.revision || next.appointments != book.appointments || next.outboundQueue != book.outboundQueue) {
+        val hadCancel = book.pendingOps.any { it.startsWith("cancel:") }
+        val stillCancel = stillPending.any { it.startsWith("cancel:") }
+        if (next.revision != book.revision || next.appointments != book.appointments || next.outboundQueue != book.outboundQueue || next.pendingOps != book.pendingOps) {
             persist(next, publish = false)
-            if (flash.contains("Esperando") || flash.contains("enviada") || flash.contains("Cancelación") || flash.contains("reconectar")) {
-                flash = "Agenda sincronizada."
-                notice("Agenda sincronizada", "Tu reserva quedó registrada en el estudio.")
+            when {
+                hadCancel && !stillCancel -> {
+                    flash = "Cita cancelada"
+                    notice("Cita cancelada", "Tu cancelación fue confirmada por el estudio.")
+                }
+                flash.contains("Esperando") || flash.contains("enviada") || flash.contains("Cancelación") || flash.contains("reconectar") || flash == "En espera" -> {
+                    if (!stillCancel) {
+                        flash = "Agenda sincronizada"
+                        notice("Agenda sincronizada", "Cambios confirmados en el estudio.")
+                    }
+                }
             }
         }
     }
@@ -675,8 +704,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             ),
             publish = false,
         )
-        flash = "Billetera actualizada"
-        notice("Billetera", "Operación confirmada.")
+        val wasTopup = held?.kind == "topup" || parsedMoves.any { it.kind == "topup" && it.requestId == requestId }
+        flash = if (wasTopup) "Recarga exitosa" else "Pago exitoso"
+        notice(flash, "Saldo actualizado.")
     }
 
     private fun publishSnapshot(state: BookState) {
