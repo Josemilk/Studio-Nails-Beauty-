@@ -175,6 +175,8 @@ data class BookState(
     val outboundQueue: List<String> = emptyList(),
     /** Fondo de app: vacío = color papel; pack:wp01; file:nombre.jpg */
     val wallpaper: String = "",
+    val textColor: String = "",
+    val textStyle: String = "default",
     val priceServices: List<PriceService> = emptyList(),
 )
 
@@ -333,11 +335,9 @@ fun relativeDay(date: String, today: LocalDate): String {
 }
 
 fun formatMoney(cents: Int): String {
-    val sign = if (cents < 0) "-" else ""
-    val absCents = abs(cents)
-    val dollars = absCents / 100
-    val rest = absCents % 100
-    return if (rest == 0) "$sign$$dollars" else "$sign$$dollars.${pad(rest)}"
+    val dollars = cents / 100
+    val rem = kotlin.math.abs(cents % 100)
+    return if (rem == 0) "USD $%d".format(dollars) else "USD $%d.%02d".format(dollars, rem)
 }
 
 fun parseMoney(raw: String): Int? {
@@ -713,6 +713,8 @@ fun BookState.toJson(): String {
     root.put("pendingOps", JSONArray(pendingOps))
     root.put("outboundQueue", JSONArray(outboundQueue))
     root.put("wallpaper", wallpaper)
+    root.put("textColor", textColor)
+    root.put("textStyle", textStyle)
     root.put("priceServices", JSONArray().apply {
         priceServices.forEach { s ->
             put(JSONObject().put("id", s.id).put("name", s.name).put("cents", s.cents).put("photo", s.photo))
@@ -899,6 +901,8 @@ fun parseBook(raw: String): BookState {
         pendingOps = root.optJSONArray("pendingOps").toStringList(),
         outboundQueue = root.optJSONArray("outboundQueue").toStringList(),
         wallpaper = root.optString("wallpaper"),
+        textColor = root.optString("textColor"),
+        textStyle = root.optString("textStyle", "default"),
         priceServices = root.optJSONArray("priceServices").toPriceServiceList(),
     )
 }

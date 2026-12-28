@@ -227,6 +227,11 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun setTextAppearance(colorHex: String, style: String) {
+        persist(book.copy(textColor = colorHex, textStyle = style), publish = false)
+        flash = "Texto actualizado"
+    }
+
     fun setWallpaper(value: String) {
         persist(book.copy(wallpaper = value), publish = false)
         flash = if (value.isBlank()) "Fondo por defecto" else "Escritorio actualizado"
@@ -787,6 +792,44 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         return next
+    }
+
+    /** Convierte file: local a data: base64 para que la clienta vea la imagen. */
+    private fun embedPricePhotos(state: BookState): BookState {
+        val ctx = getApplication<Application>()
+        val next = state.priceServices.map { s ->
+            val photo = s.photo
+            if (photo.startsWith("data:image") || photo.isBlank()) return@map s
+            if (!photo.startsWith("file:")) return@map s
+            try {
+                val rel = photo.removePrefix("file:")
+                val file = if (rel.contains("/")) java.io.File(ctx.filesDir, rel)
+                else java.io.File(ctx.filesDir, "prices/$rel")
+                if (!file.exists()) {
+                    val alt = java.io.File(ctx.filesDir, "services/$rel")
+                    if (!alt.exists()) return@map s
+                    return@map s.copy(photo = fileToDataUri(alt))
+                }
+                s.copy(photo = fileToDataUri(file))
+            } catch (_: Exception) {
+                s
+            }
+        }
+        return state.copy(priceServices = next)
+    }
+
+    private fun fileToDataUri(file: java.io.File): String {
+        val raw = file.readBytes()
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return ""
+        val max = 640
+        val scale = minOf(1f, max.toFloat() / maxOf(bmp.width, bmp.height).toFloat())
+        val w = (bmp.width * scale).toInt().coerceAtLeast(1)
+        val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+        val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, w, h, true)
+        val baos = java.io.ByteArrayOutputStream()
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, baos)
+        val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+        return "data:image/jpeg;base64,$b64"
     }
 
     private fun persist(next: BookState, publish: Boolean) {

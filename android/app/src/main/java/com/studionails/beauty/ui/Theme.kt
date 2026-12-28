@@ -2,7 +2,7 @@ package com.studionails.beauty.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -13,41 +13,43 @@ import androidx.compose.ui.unit.sp
 import com.studionails.beauty.R
 
 /**
- * Paleta de estudio: terracota como acento, marfil cálido de fondo,
- * espresso para contraste y champagne como tono secundario.
+ * Paleta neón / cristal (referencia UI): fondo noche, acentos azul-violeta,
+ * texto claro. Compatible con fondos personalizados.
  */
-val Paper = Color(0xFFF5EBE1)
-val PaperDeep = Color(0xFFE5D3C2)
-val Card = Color(0xFFFFFCF9)
-val Ink = Color(0xFF2B1812)
-val Soft = Color(0xFF5C4036)
-val Faint = Color(0xFF7A5C50)
-val Line = Color(0xFFD9C5B5)
-val Accent = Color(0xFFC45C3A)
-val AccentDeep = Color(0xFF9E4A2F)
-val Peach = Color(0xFFEDCDB8)
-val Champagne = Color(0xFFB8956A)
-val Sage = Color(0xFF7A8B73)
-val OnAccent = Color(0xFFFFF9F5)
-val Terracota = Color(0xFFE4572E)
-val RosaVino = Color(0xFFC73E54)
-val Borgoña = Color(0xFF8E2A4A)
-val Dorado = Color(0xFFD98E32)
-val GlassTop = Color(0x66FFFFFF)
-val GlassBottom = Color(0x33FFFFFF)
-
+val Paper = Color(0xFF070B24)
+val PaperDeep = Color(0xFF10153A)
+val Card = Color(0xCC141A3E)
+val Ink = Color(0xFFF4F6FF)
+val Soft = Color(0xFFB7C0E8)
+val Faint = Color(0xFF8A93C0)
+val Line = Color(0xFF3D4B9A)
+val Accent = Color(0xFF5B8CFF)
+val AccentDeep = Color(0xFF3A5FE0)
+val Peach = Color(0xFF2A3158)
+val Champagne = Color(0xFF9B8CFF)
+val Sage = Color(0xFF5EE7C4)
+val OnAccent = Color(0xFFF8FAFF)
+val Terracota = Color(0xFF5B8CFF)
+val RosaVino = Color(0xFFB45CFF)
+val Borgoña = Color(0xFF6B4CFF)
+val Dorado = Color(0xFF5EE7C4)
+val GlassTop = Color(0x55FFFFFF)
+val GlassBottom = Color(0x18FFFFFF)
+val NeonCyan = Color(0xFF5EE7FF)
+val NeonPink = Color(0xFFFF6BCB)
+val NeonBlue = Color(0xFF5B8CFF)
 
 val Display = FontFamily(Font(R.font.fraunces))
 val Sans = FontFamily(Font(R.font.sourcesans3))
 
-private val Scheme = lightColorScheme(
+private val Scheme = darkColorScheme(
     primary = Accent,
     onPrimary = OnAccent,
     primaryContainer = Peach,
     onPrimaryContainer = Ink,
     secondary = Champagne,
     onSecondary = OnAccent,
-    secondaryContainer = Color(0xFFF0E4D0),
+    secondaryContainer = Color(0xFF252B55),
     onSecondaryContainer = Ink,
     tertiary = Sage,
     onTertiary = OnAccent,
@@ -58,7 +60,7 @@ private val Scheme = lightColorScheme(
     surfaceVariant = PaperDeep,
     onSurfaceVariant = Soft,
     outline = Line,
-    outlineVariant = Color(0xFFE8D8CA),
+    outlineVariant = Color(0xFF2A3366),
 )
 
 private val Type = Typography(
@@ -67,8 +69,8 @@ private val Type = Typography(
     headlineMedium = TextStyle(fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = Ink),
     titleLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink),
     bodyLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 18.sp, color = Ink),
-    bodyMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 16.sp, color = Ink),
-    labelLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink),
+    bodyMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 16.sp, color = Soft),
+    labelLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Soft),
 )
 
 @Composable

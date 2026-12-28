@@ -288,7 +288,19 @@ private fun HomeScreen(vm: StudioViewModel) {
         ConnectionStatusRow(online = vm.netOnline)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {
-            Text("Hola, ${name.ifBlank { "estudio" }}", style = androidx.compose.material3.MaterialTheme.typography.displayLarge, modifier = Modifier.weight(1f))
+            val titleColor = remember(book.textColor) {
+            runCatching { if (book.textColor.isNotBlank()) Color(android.graphics.Color.parseColor(book.textColor)) else Ink }.getOrDefault(Ink)
+        }
+            val titleWeight = when (book.textStyle) {
+                "bold" -> FontWeight.Bold
+                "light" -> FontWeight.Light
+                else -> FontWeight.Medium
+            }
+            Text(
+                "Hola, ${name.ifBlank { "estudio" }}",
+                style = androidx.compose.material3.MaterialTheme.typography.displayLarge.copy(color = titleColor, fontWeight = titleWeight),
+                modifier = Modifier.weight(1f),
+            )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconAction(Icons.Outlined.Settings, "Ajustes") { vm.open(Screen.Settings) }
                 Spacer(Modifier.height(8.dp))
@@ -455,6 +467,42 @@ private fun SettingsScreen(vm: StudioViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         GhostButton("Personalizar Escritorio") { vm.open(Screen.Desktop) }
+        Spacer(Modifier.height(20.dp))
+        Text("Color y estilo de letras", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Text("Afecta títulos y textos principales.", color = Soft, fontFamily = Sans, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        val colorOptions = listOf(
+            "" to "Por defecto",
+            "#F4F6FF" to "Blanco",
+            "#5EE7FF" to "Cian",
+            "#9B8CFF" to "Violeta",
+            "#FFB4E0" to "Rosa",
+            "#FFE08A" to "Dorado",
+            "#7CFFB2" to "Menta",
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            colorOptions.forEach { (hex, label) ->
+                val selected = book.textColor == hex
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(100))
+                            .background(if (hex.isBlank()) Ink else Color(android.graphics.Color.parseColor(hex)))
+                            .border(2.dp, if (selected) Accent else Line, RoundedCornerShape(100))
+                            .clickable { vm.setTextAppearance(hex, book.textStyle.ifBlank { "default" }) },
+                    )
+                    Text(label, fontSize = 11.sp, color = Soft, fontFamily = Sans, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("default" to "Normal", "bold" to "Negrita", "light" to "Suave").forEach { (id, label) ->
+                ChoiceChip(label, book.textStyle == id || (id == "default" && book.textStyle.isBlank())) {
+                    vm.setTextAppearance(book.textColor, id)
+                }
+            }
+        }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -1143,13 +1191,19 @@ private fun PricesScreen(vm: StudioViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         try {
-            val id = "psimg" + System.currentTimeMillis().toString(36)
-            val dir = java.io.File(context.filesDir, "prices").apply { mkdirs() }
-            val out = java.io.File(dir, "$id.jpg")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                out.outputStream().use { output -> input.copyTo(output) }
-            }
-            draftPhoto = "file:prices/$id.jpg"
+            val stream = context.contentResolver.openInputStream(uri) ?: return@rememberLauncherForActivityResult
+            val raw = stream.use { it.readBytes() }
+            // Comprimir para enviar por MQTT a la clienta
+            val bitmap = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return@rememberLauncherForActivityResult
+            val max = 640
+            val scale = minOf(1f, max.toFloat() / maxOf(bitmap.width, bitmap.height))
+            val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+            val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+            val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, w, h, true)
+            val baos = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, baos)
+            val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+            draftPhoto = "data:image/jpeg;base64,$b64"
         } catch (_: Exception) {
         }
     }
@@ -1226,7 +1280,7 @@ private fun PricesScreen(vm: StudioViewModel) {
                         Spacer(Modifier.height(10.dp))
                         PaperField("Nombre", draftName, { draftName = it })
                         Spacer(Modifier.height(8.dp))
-                        PaperField("Precio", draftPrice, { draftPrice = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
+                        PaperField("Precio (USD)", draftPrice, { draftPrice = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
                         Spacer(Modifier.height(12.dp))
                         PrimaryButton("Guardar") {
                             val cents = parseMoney(draftPrice) ?: 0
@@ -1267,7 +1321,7 @@ private fun PricesScreen(vm: StudioViewModel) {
                     Spacer(Modifier.height(10.dp))
                     PaperField("Nombre", draftName, { draftName = it })
                     Spacer(Modifier.height(8.dp))
-                    PaperField("Precio", draftPrice, { draftPrice = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
+                    PaperField("Precio (USD)", draftPrice, { draftPrice = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton("Guardar") {
                         val cents = parseMoney(draftPrice) ?: 0

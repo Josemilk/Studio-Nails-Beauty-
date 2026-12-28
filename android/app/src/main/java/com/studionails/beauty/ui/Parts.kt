@@ -1,4 +1,6 @@
 package com.studionails.beauty.ui
+
+import android.util.Base64
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
@@ -56,13 +58,19 @@ fun StudioPhoto(name: String, modifier: Modifier = Modifier, description: String
     val context = LocalContext.current
     val bitmap = remember(name) {
         try {
-            if (name.startsWith("file:")) {
-                val rel = name.removePrefix("file:")
-                val file = if (rel.contains("/")) java.io.File(context.filesDir, rel)
-                else java.io.File(context.filesDir, "services/$rel")
-                android.graphics.BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-            } else {
-                context.assets.open("studio/$name").use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap()
+            when {
+                name.startsWith("data:image") -> {
+                    val b64 = name.substringAfter("base64,", name)
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+                name.startsWith("file:") -> {
+                    val rel = name.removePrefix("file:")
+                    val file = if (rel.contains("/")) java.io.File(context.filesDir, rel)
+                    else java.io.File(context.filesDir, "services/$rel")
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+                }
+                else -> context.assets.open("studio/$name").use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap()
             }
         } catch (_: Exception) {
             null
@@ -139,36 +147,47 @@ private val MaterialBody = androidx.compose.ui.text.TextStyle(fontFamily = Sans,
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val depth by animateDpAsState(if (pressed && enabled) 1.dp else 8.dp, label = "depth")
-    val y by animateDpAsState(if (pressed && enabled) 3.dp else 0.dp, label = "pressY")
-    val scale by animateFloatAsState(if (pressed && enabled) 0.97f else 1f, label = "scale")
+    val depth by animateDpAsState(if (pressed && enabled) 2.dp else 12.dp, label = "depth")
+    val y by animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, label = "pressY")
+    val scale by animateFloatAsState(if (pressed && enabled) 0.96f else 1f, label = "scale")
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
             .offset(y = y)
-            .shadow(depth, RoundedCornerShape(16.dp), ambientColor = Ink.copy(alpha = 0.28f), spotColor = Accent.copy(alpha = 0.35f))
+            .shadow(
+                depth,
+                RoundedCornerShape(28.dp),
+                ambientColor = NeonBlue.copy(alpha = 0.45f),
+                spotColor = NeonCyan.copy(alpha = 0.55f),
+            )
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(
-                Brush.verticalGradient(
+                Brush.horizontalGradient(
                     listOf(
-                        if (enabled) Accent.copy(alpha = 0.95f) else Line,
-                        if (enabled) Accent else Line.copy(alpha = 0.7f),
+                        if (enabled) Color(0xFF2A3A8A).copy(alpha = 0.85f) else Line.copy(alpha = 0.4f),
+                        if (enabled) Color(0xFF5B3A9A).copy(alpha = 0.75f) else Line.copy(alpha = 0.35f),
+                        if (enabled) Color(0xFF1E6AA8).copy(alpha = 0.85f) else Line.copy(alpha = 0.4f),
                     )
                 )
             )
-            .border(BorderStroke(1.dp, GlassTop), RoundedCornerShape(16.dp))
+            .border(
+                BorderStroke(
+                    1.5.dp,
+                    Brush.horizontalGradient(listOf(NeonCyan.copy(alpha = 0.9f), NeonBlue, NeonPink.copy(alpha = 0.7f), NeonCyan.copy(alpha = 0.9f))),
+                ),
+                RoundedCornerShape(28.dp),
+            )
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        // glass shine
         Box(
             Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f), Color.Transparent)
+                        listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f), Color.Transparent)
                     )
                 )
         )
@@ -184,14 +203,32 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Ink),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val depth by animateDpAsState(if (pressed) 2.dp else 8.dp, label = "gdepth")
+    val y by animateDpAsState(if (pressed) 3.dp else 0.dp, label = "gy")
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "gs")
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .offset(y = y)
+            .shadow(depth, RoundedCornerShape(28.dp), ambientColor = NeonBlue.copy(alpha = 0.3f), spotColor = NeonCyan.copy(alpha = 0.35f))
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.14f), Color(0xFF1A2148).copy(alpha = 0.55f))
+                )
+            )
+            .border(
+                BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(NeonCyan.copy(alpha = 0.7f), NeonBlue.copy(alpha = 0.8f), NeonPink.copy(alpha = 0.5f)))),
+                RoundedCornerShape(28.dp),
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sans)
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sans, color = Ink)
     }
 }
 
