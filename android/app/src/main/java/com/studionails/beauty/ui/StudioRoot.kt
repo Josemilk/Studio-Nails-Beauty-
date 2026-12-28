@@ -1,8 +1,7 @@
-package com.studionails.beauty.ui
-
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
-import androidx.compose.material3.ExperimentalMaterial3Api
+package com.studionails.beauty.ui
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
