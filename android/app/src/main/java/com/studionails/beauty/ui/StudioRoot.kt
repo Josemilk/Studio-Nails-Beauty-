@@ -271,7 +271,6 @@ private fun ConnectionStatusRow(online: Boolean) {
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 private fun HomeScreen(vm: StudioViewModel) {
     var refreshing by remember { mutableStateOf(false) }
     val pullState = rememberPullToRefreshState()
