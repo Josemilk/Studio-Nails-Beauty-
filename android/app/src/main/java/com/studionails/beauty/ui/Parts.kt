@@ -141,8 +141,6 @@ fun fieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedLabelColor = LocalAppSoft.current,
 )
 
-private val MaterialBody = androidx.compose.ui.text.TextStyle(fontFamily = LocalAppFont.current, fontSize = 18.sp, color = LocalAppInk.current)
-
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }

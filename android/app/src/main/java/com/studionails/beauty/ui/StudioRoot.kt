@@ -1,4 +1,8 @@
 package com.studionails.beauty.ui
+
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
@@ -268,6 +272,7 @@ private fun ConnectionStatusRow(online: Boolean) {
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun HomeScreen(vm: StudioViewModel) {
     var refreshing by remember { mutableStateOf(false) }
     val pullState = rememberPullToRefreshState()
