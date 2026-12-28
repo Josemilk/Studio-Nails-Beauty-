@@ -227,6 +227,17 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun refreshNow() {
+        // Sincroniza cola, notificaciones y snapshot del estudio
+        flushOutbound()
+        if (isHost(book) && book.studioId.isNotBlank()) {
+            publishSnapshot(book)
+        }
+        Reminders.sync(getApplication(), book)
+        flash = "Actualizado exitosamente"
+        notice("Actualizado", "Datos y notificaciones sincronizados.")
+    }
+
     fun setTextAppearance(colorHex: String, style: String) {
         persist(book.copy(textColor = colorHex, textStyle = style), publish = false)
         flash = "Texto actualizado"

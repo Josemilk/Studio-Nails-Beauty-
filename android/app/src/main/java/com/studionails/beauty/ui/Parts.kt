@@ -80,7 +80,7 @@ fun StudioPhoto(name: String, modifier: Modifier = Modifier, description: String
         Image(bitmap, description, modifier.clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
     } else {
         Box(modifier.clip(RoundedCornerShape(16.dp)).background(Peach), contentAlignment = Alignment.Center) {
-            Text(description ?: "Foto", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+            Text(description ?: "Foto", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp)
         }
     }
 }
@@ -96,15 +96,15 @@ fun CubaPhoneField(value: String, onLocalDigits: (String) -> Unit, label: String
         },
         label = { Text(label) },
         prefix = {
-            Text("+53  ", color = Soft, fontFamily = Sans, fontSize = 18.sp)
+            Text("+53  ", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 18.sp)
         },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        textStyle = MaterialBody,
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = LocalAppFont.current, fontSize = 18.sp, color = LocalAppInk.current),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         colors = fieldColors(),
-        placeholder = { Text("xxxxxxxx", color = Faint, fontFamily = Sans) },
+        placeholder = { Text("xxxxxxxx", color = Faint, fontFamily = LocalAppFont.current) },
     )
 }
 
@@ -122,7 +122,7 @@ fun PaperField(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        textStyle = MaterialBody,
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = LocalAppFont.current, fontSize = 18.sp, color = LocalAppInk.current),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         colors = fieldColors(),
     )
@@ -134,14 +134,14 @@ fun fieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedBorderColor = Line,
     focusedContainerColor = Card,
     unfocusedContainerColor = Card,
-    focusedTextColor = Ink,
-    unfocusedTextColor = Ink,
+    focusedTextColor = LocalAppInk.current,
+    unfocusedTextColor = LocalAppInk.current,
     cursorColor = Accent,
-    focusedLabelColor = Soft,
-    unfocusedLabelColor = Soft,
+    focusedLabelColor = LocalAppSoft.current,
+    unfocusedLabelColor = LocalAppSoft.current,
 )
 
-private val MaterialBody = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 18.sp, color = Ink)
+private val MaterialBody = androidx.compose.ui.text.TextStyle(fontFamily = LocalAppFont.current, fontSize = 18.sp, color = LocalAppInk.current)
 
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
@@ -195,7 +195,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
             text,
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
-            fontFamily = Sans,
+            fontFamily = LocalAppFont.current,
             color = if (enabled) OnAccent else Soft,
         )
     }
@@ -228,7 +228,7 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sans, color = Ink)
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current, color = LocalAppInk.current)
     }
 }
 
@@ -236,8 +236,8 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit
 fun ScreenTitle(title: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = onBack)) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Volver", tint = Soft)
-            Text(" Volver", color = Soft, fontFamily = Sans, fontSize = 16.sp)
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Volver", tint = LocalAppSoft.current)
+            Text(" Volver", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 16.sp)
         }
         Spacer(Modifier.height(8.dp))
         Text(title, style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
@@ -254,8 +254,8 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
             .border(1.dp, if (selected) Ink else Line, RoundedCornerShape(100))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        color = if (selected) Paper else Ink,
-        fontFamily = Sans,
+        color = if (selected) Paper else LocalAppInk.current,
+        fontFamily = LocalAppFont.current,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
     )

@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -12,10 +14,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.studionails.beauty.R
 
-/**
- * Paleta neón / cristal (referencia UI): fondo noche, acentos azul-violeta,
- * texto claro. Compatible con fondos personalizados.
- */
 val Paper = Color(0xFF070B24)
 val PaperDeep = Color(0xFF10153A)
 val Card = Color(0xCC141A3E)
@@ -42,38 +40,105 @@ val NeonBlue = Color(0xFF5B8CFF)
 val Display = FontFamily(Font(R.font.fraunces))
 val Sans = FontFamily(Font(R.font.sourcesans3))
 
-private val Scheme = darkColorScheme(
+data class FontOption(val id: String, val label: String, val subtitle: String)
+
+val FontCatalog = listOf(
+    FontOption("default", "Estudio", "Por defecto de la app"),
+    FontOption("sora", "Sora", "Sans serif · Geométrica"),
+    FontOption("space_grotesk", "Space Grotesk", "Sans serif · Grotesca"),
+    FontOption("manrope", "Manrope", "Sans serif · Moderna"),
+    FontOption("outfit", "Outfit", "Sans serif · Geométrica"),
+    FontOption("syne", "Syne", "Sans serif · Display"),
+    FontOption("unbounded", "Unbounded", "Sans serif · Expandida"),
+    FontOption("audiowide", "Audiowide", "Display · Tecnológica"),
+    FontOption("michroma", "Michroma", "Display · Tecnológica"),
+    FontOption("cinzel", "Cinzel", "Serif · Clásica"),
+    FontOption("marcellus", "Marcellus", "Serif · Elegante"),
+    FontOption("dancing_script", "Dancing Script", "Script · Manuscrita"),
+    FontOption("sacramento", "Sacramento", "Script · Caligráfica"),
+)
+
+fun fontFamilyFor(id: String): FontFamily = when (id) {
+    "sora" -> FontFamily(Font(R.font.sora))
+    "space_grotesk" -> FontFamily(Font(R.font.space_grotesk))
+    "manrope" -> FontFamily(Font(R.font.manrope))
+    "outfit" -> FontFamily(Font(R.font.outfit))
+    "syne" -> FontFamily(Font(R.font.syne))
+    "unbounded" -> FontFamily(Font(R.font.unbounded))
+    "audiowide" -> FontFamily(Font(R.font.audiowide))
+    "michroma" -> FontFamily(Font(R.font.michroma))
+    "cinzel" -> FontFamily(Font(R.font.cinzel))
+    "marcellus" -> FontFamily(Font(R.font.marcellus))
+    "dancing_script" -> FontFamily(Font(R.font.dancing_script))
+    "sacramento" -> FontFamily(Font(R.font.sacramento))
+    else -> Sans
+}
+
+fun parseUserColor(hex: String, fallback: Color = Ink): Color {
+    if (hex.isBlank()) return fallback
+    return runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
+}
+
+fun softFromInk(ink: Color): Color = ink.copy(alpha = 0.72f)
+
+val LocalAppInk = staticCompositionLocalOf { Ink }
+val LocalAppSoft = staticCompositionLocalOf { Soft }
+val LocalAppFont = staticCompositionLocalOf { Sans }
+
+private fun baseScheme(ink: Color, soft: Color) = darkColorScheme(
     primary = Accent,
     onPrimary = OnAccent,
     primaryContainer = Peach,
-    onPrimaryContainer = Ink,
+    onPrimaryContainer = ink,
     secondary = Champagne,
     onSecondary = OnAccent,
     secondaryContainer = Color(0xFF252B55),
-    onSecondaryContainer = Ink,
+    onSecondaryContainer = ink,
     tertiary = Sage,
     onTertiary = OnAccent,
     background = Paper,
-    onBackground = Ink,
+    onBackground = ink,
     surface = Card,
-    onSurface = Ink,
+    onSurface = ink,
     surfaceVariant = PaperDeep,
-    onSurfaceVariant = Soft,
+    onSurfaceVariant = soft,
     outline = Line,
     outlineVariant = Color(0xFF2A3366),
 )
 
-private val Type = Typography(
-    displayLarge = TextStyle(fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 48.sp, color = Ink),
-    headlineLarge = TextStyle(fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 36.sp, color = Ink),
-    headlineMedium = TextStyle(fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = Ink),
-    titleLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink),
-    bodyLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 18.sp, color = Ink),
-    bodyMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 16.sp, color = Soft),
-    labelLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Soft),
+private fun typeFor(family: FontFamily, ink: Color, soft: Color) = Typography(
+    displayLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 48.sp, color = ink),
+    headlineLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 36.sp, color = ink),
+    headlineMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = ink),
+    titleLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = ink),
+    bodyLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 18.sp, color = ink),
+    bodyMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 16.sp, color = soft),
+    labelLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = soft),
 )
 
 @Composable
 fun StudioTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Scheme, typography = Type, content = content)
+    MaterialTheme(
+        colorScheme = baseScheme(Ink, Soft),
+        typography = typeFor(Sans, Ink, Soft),
+        content = content,
+    )
+}
+
+@Composable
+fun StudioThemePrefs(textColorHex: String, fontId: String, content: @Composable () -> Unit) {
+    val ink = parseUserColor(textColorHex, Ink)
+    val soft = softFromInk(ink)
+    val family = fontFamilyFor(fontId)
+    CompositionLocalProvider(
+        LocalAppInk provides ink,
+        LocalAppSoft provides soft,
+        LocalAppFont provides family,
+    ) {
+        MaterialTheme(
+            colorScheme = baseScheme(ink, soft),
+            typography = typeFor(family, ink, soft),
+            content = content,
+        )
+    }
 }

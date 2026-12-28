@@ -67,6 +67,8 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -115,6 +117,13 @@ import java.time.LocalDate
 
 @Composable
 fun StudioRoot(vm: StudioViewModel) {
+    StudioThemePrefs(vm.book.textColor, vm.book.textStyle.ifBlank { "default" }) {
+    StudioRootBody(vm)
+    }
+}
+
+@Composable
+private fun StudioRootBody(vm: StudioViewModel) {
     val screen = vm.screen
     val activity = LocalContext.current as? android.app.Activity
     BackHandler {
@@ -200,7 +209,7 @@ private fun GateScreen(vm: StudioViewModel) {
         StudioPhoto("mesa.jpg", Modifier.fillMaxWidth().height(280.dp), "Manicura natural sobre lino")
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Studio Nails & Beauty", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
-            Text("La agenda del estudio. Sin cuentas.", color = Soft, fontFamily = Sans, fontSize = 18.sp)
+            Text("La agenda del estudio. Sin cuentas.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 18.sp)
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Soy la manicura") { vm.choose(Role.manicurist) }
             GhostButton("Soy clienta") { vm.choose(Role.client) }
@@ -215,8 +224,8 @@ private fun OutlinedSearch(value: String, onValue: (String) -> Unit) {
         value = value,
         onValueChange = onValue,
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("Buscar servicio o clienta", fontFamily = Sans, color = Soft) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Soft) },
+        placeholder = { Text("Buscar servicio o clienta", fontFamily = LocalAppFont.current, color = LocalAppSoft.current) },
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = LocalAppSoft.current) },
         shape = RoundedCornerShape(16.dp),
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
             focusedBorderColor = Accent,
@@ -226,7 +235,7 @@ private fun OutlinedSearch(value: String, onValue: (String) -> Unit) {
             cursorColor = Accent,
         ),
         singleLine = true,
-        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 16.sp, color = Ink),
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = LocalAppFont.current, fontSize = 16.sp, color = LocalAppInk.current),
     )
 }
 
@@ -250,8 +259,8 @@ private fun ConnectionStatusRow(online: Boolean) {
         )
         Text(
             if (online) "  En Línea" else "  Sin Conexión",
-            color = Soft,
-            fontFamily = Sans,
+            color = LocalAppSoft.current,
+            fontFamily = LocalAppFont.current,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -260,6 +269,15 @@ private fun ConnectionStatusRow(online: Boolean) {
 
 @Composable
 private fun HomeScreen(vm: StudioViewModel) {
+    var refreshing by remember { mutableStateOf(false) }
+    val pullState = rememberPullToRefreshState()
+    LaunchedEffect(refreshing) {
+        if (!refreshing) return@LaunchedEffect
+        vm.refreshNow()
+        kotlinx.coroutines.delay(900)
+        refreshing = false
+    }
+
     val book = vm.book
     val role = book.mode ?: Role.client
     var query by remember { mutableStateOf("") }
@@ -284,21 +302,19 @@ private fun HomeScreen(vm: StudioViewModel) {
     val next = nextAppointment(book, now, role)
     val notice = firedNotices(book, role, now).firstOrNull { it.id !in book.readIds }
 
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { refreshing = true },
+        state = pullState,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
         ConnectionStatusRow(online = vm.netOnline)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Top) {
-            val titleColor = remember(book.textColor) {
-            runCatching { if (book.textColor.isNotBlank()) Color(android.graphics.Color.parseColor(book.textColor)) else Ink }.getOrDefault(Ink)
-        }
-            val titleWeight = when (book.textStyle) {
-                "bold" -> FontWeight.Bold
-                "light" -> FontWeight.Light
-                else -> FontWeight.Medium
-            }
             Text(
                 "Hola, ${name.ifBlank { "estudio" }}",
-                style = androidx.compose.material3.MaterialTheme.typography.displayLarge.copy(color = titleColor, fontWeight = titleWeight),
+                style = androidx.compose.material3.MaterialTheme.typography.displayLarge,
                 modifier = Modifier.weight(1f),
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -312,7 +328,7 @@ private fun HomeScreen(vm: StudioViewModel) {
                 }
             }
         }
-        Text("¿Qué servicio necesitas hoy?", color = Soft, fontSize = 20.sp, fontFamily = Sans, modifier = Modifier.padding(top = 12.dp))
+        Text("¿Qué servicio necesitas hoy?", color = LocalAppSoft.current, fontSize = 20.sp, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(16.dp))
         OutlinedSearch(query) { query = it }
         if (notice != null) {
@@ -323,10 +339,10 @@ private fun HomeScreen(vm: StudioViewModel) {
                 }.padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
-                    Text("  ${notice.title}", fontWeight = FontWeight.SemiBold, fontFamily = Sans)
+                    Icon(Icons.Outlined.Notifications, contentDescription = null, tint = LocalAppInk.current, modifier = Modifier.size(18.dp))
+                    Text("  ${notice.title}", fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current)
                 }
-                Text(notice.body, fontFamily = Sans, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                Text(notice.body, fontFamily = LocalAppFont.current, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
         Row(
@@ -334,7 +350,7 @@ private fun HomeScreen(vm: StudioViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Servicios", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text("Servicios", fontFamily = LocalAppFont.current, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             if (role == Role.manicurist) {
                 Icon(
                     Icons.Outlined.Add,
@@ -347,7 +363,7 @@ private fun HomeScreen(vm: StudioViewModel) {
         Spacer(Modifier.height(12.dp))
         // resultados de clientas/citas si hay texto
         if (q.isNotEmpty() && matches.isNotEmpty()) {
-            Text("Citas", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Citas", fontFamily = LocalAppFont.current, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
             matches.take(8).forEach { ap ->
                 Column(
                     Modifier
@@ -359,8 +375,8 @@ private fun HomeScreen(vm: StudioViewModel) {
                         .clickable { vm.open(Screen.Detail(ap.id, "home")) }
                         .padding(14.dp),
                 ) {
-                    Text(ap.name, fontFamily = Sans, fontWeight = FontWeight.SemiBold)
-                    Text("${ap.date} · ${ap.time}", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+                    Text(ap.name, fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold)
+                    Text("${ap.date} · ${ap.time}", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -379,7 +395,7 @@ private fun HomeScreen(vm: StudioViewModel) {
                     Text(
                         service.name,
                         color = OnAccent,
-                        fontFamily = Sans,
+                        fontFamily = LocalAppFont.current,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -397,23 +413,23 @@ private fun HomeScreen(vm: StudioViewModel) {
             Column(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(20.dp)).clickable { vm.open(Screen.Detail(item.id, "home")) }.padding(16.dp),
             ) {
-                Text(item.name, fontWeight = FontWeight.SemiBold, fontFamily = Sans)
-                Text("${longDate(item.date)} · ${clockLabel(item.time)}", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+                Text(item.name, fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current)
+                Text("${longDate(item.date)} · ${clockLabel(item.time)}", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp)
             }
         }
         if (next != null) {
-            Text("Próxima cita", fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 28.dp))
+            Text("Próxima cita", fontFamily = LocalAppFont.current, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 28.dp))
             Row(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val service = serviceById(next.serviceId, book.customServices)
                 Column(Modifier.weight(1f)) {
-                    Text(service?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 16.sp)
+                    Text(service?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current, fontSize = 16.sp)
                     Text(
                         "${relativeDay(next.date, today)} · ${clockLabel(next.time)} · ${if (role == Role.client) book.settings.studioName else next.name}",
-                        color = Soft,
-                        fontFamily = Sans,
+                        color = LocalAppSoft.current,
+                        fontFamily = LocalAppFont.current,
                         fontSize = 13.sp,
                     )
                 }
@@ -421,7 +437,7 @@ private fun HomeScreen(vm: StudioViewModel) {
                     "Ver detalles",
                     modifier = Modifier.clip(RoundedCornerShape(100)).background(Accent).clickable { vm.open(Screen.Detail(next.id, "home")) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     color = OnAccent,
-                    fontFamily = Sans,
+                    fontFamily = LocalAppFont.current,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                 )
@@ -429,7 +445,18 @@ private fun HomeScreen(vm: StudioViewModel) {
         }
         Spacer(Modifier.height(20.dp))
         PrimaryButton("Reservar ahora") { vm.open(Screen.Citas()) }
+        if (vm.flash.isNotBlank()) {
+            Text(
+                vm.flash,
+                color = NeonCyan,
+                fontFamily = LocalAppFont.current,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(12.dp))
+    }
     }
 }
 
@@ -442,12 +469,12 @@ private fun SettingsScreen(vm: StudioViewModel) {
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         ScreenTitle("Ajustes") { vm.open(Screen.Home) }
-        Text("Este nombre es el que saluda en el inicio.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
+        Text("Este nombre es el que saluda en el inicio.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(20.dp))
         PaperField("Nombre", name, { name = it })
         Spacer(Modifier.height(12.dp))
         CubaPhoneField(phone, { phone = it })
-        if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
+        if (error.isNotEmpty()) Text(error, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(16.dp))
         PrimaryButton("Guardar") {
             val result = saveProfile(book, role, name, phone)
@@ -468,16 +495,25 @@ private fun SettingsScreen(vm: StudioViewModel) {
         Spacer(Modifier.height(12.dp))
         GhostButton("Personalizar Escritorio") { vm.open(Screen.Desktop) }
         Spacer(Modifier.height(20.dp))
-        Text("Color y estilo de letras", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Text("Afecta títulos y textos principales.", color = Soft, fontFamily = Sans, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        Text("Color de las letras", fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Text("Se aplica a todos los textos de la aplicación.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
         val colorOptions = listOf(
-            "" to "Por defecto",
+            "" to "Auto",
             "#F4F6FF" to "Blanco",
+            "#E8ECFF" to "Hielo",
             "#5EE7FF" to "Cian",
+            "#7AB8FF" to "Azul",
             "#9B8CFF" to "Violeta",
+            "#C9A0FF" to "Lila",
             "#FFB4E0" to "Rosa",
+            "#FF8FB8" to "Fucsia",
             "#FFE08A" to "Dorado",
+            "#FFC46B" to "Ámbar",
             "#7CFFB2" to "Menta",
+            "#A8FF60" to "Lima",
+            "#FF8A65" to "Coral",
+            "#2B1812" to "Espresso",
+            "#1A1A1A" to "Negro",
         )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             colorOptions.forEach { (hex, label) ->
@@ -487,19 +523,35 @@ private fun SettingsScreen(vm: StudioViewModel) {
                         Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(100))
-                            .background(if (hex.isBlank()) Ink else Color(android.graphics.Color.parseColor(hex)))
+                            .background(if (hex.isBlank()) LocalAppInk.current else Color(android.graphics.Color.parseColor(hex)))
                             .border(2.dp, if (selected) Accent else Line, RoundedCornerShape(100))
                             .clickable { vm.setTextAppearance(hex, book.textStyle.ifBlank { "default" }) },
                     )
-                    Text(label, fontSize = 11.sp, color = Soft, fontFamily = Sans, modifier = Modifier.padding(top = 4.dp))
+                    Text(label, fontSize = 11.sp, color = LocalAppSoft.current, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("default" to "Normal", "bold" to "Negrita", "light" to "Suave").forEach { (id, label) ->
-                ChoiceChip(label, book.textStyle == id || (id == "default" && book.textStyle.isBlank())) {
-                    vm.setTextAppearance(book.textColor, id)
+        Spacer(Modifier.height(16.dp))
+        Text("Estilos de letras", fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Text("Elige una tipografía del catálogo.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        FontCatalog.forEach { opt ->
+            val selected = book.textStyle == opt.id || (opt.id == "default" && book.textStyle.isBlank())
+            val previewFamily = fontFamilyFor(opt.id)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) Peach else Card)
+                    .border(1.dp, if (selected) Accent else Line, RoundedCornerShape(14.dp))
+                    .clickable { vm.setTextAppearance(book.textColor, opt.id) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Agente", fontFamily = previewFamily, fontSize = 28.sp, color = LocalAppInk.current)
+                    Text(opt.label, fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = LocalAppInk.current)
+                    Text(opt.subtitle, fontFamily = LocalAppFont.current, fontSize = 12.sp, color = LocalAppSoft.current)
                 }
             }
         }
@@ -517,7 +569,7 @@ private fun HoursScreen(vm: StudioViewModel) {
     val valid = draft.endMin > draft.startMin && draft.workDays.isNotEmpty() && slotTimes(draft).isNotEmpty()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         ScreenTitle("Horario") { vm.open(Screen.Settings) }
-        Text("La clienta solo ve estas horas.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+        Text("La clienta solo ve estas horas.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             letters.forEachIndexed { index, letter ->
                 val on = draft.workDays.contains(index)
@@ -528,7 +580,7 @@ private fun HoursScreen(vm: StudioViewModel) {
                         draft = draft.copy(workDays = days)
                     }.padding(top = 10.dp),
                     color = if (on) Paper else Soft,
-                    fontFamily = Sans,
+                    fontFamily = LocalAppFont.current,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -550,10 +602,10 @@ private fun HoursScreen(vm: StudioViewModel) {
 @Composable
 private fun Stepper(label: String, value: String, options: List<Int>, current: Int, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontFamily = Sans, fontSize = 18.sp)
+        Text(label, fontFamily = LocalAppFont.current, fontSize = 18.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundStep("−") { step(options, current, -1, onPick) }
-            Text(value, modifier = Modifier.padding(horizontal = 12.dp), fontFamily = Sans, fontSize = 18.sp)
+            Text(value, modifier = Modifier.padding(horizontal = 12.dp), fontFamily = LocalAppFont.current, fontSize = 18.sp)
             RoundStep("+") { step(options, current, 1, onPick) }
         }
     }
@@ -567,7 +619,7 @@ private fun step(options: List<Int>, current: Int, dir: Int, onPick: (Int) -> Un
 @Composable
 private fun RoundStep(label: String, onClick: () -> Unit) {
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(100)).background(Card).border(1.dp, Line, RoundedCornerShape(100)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 20.sp, fontFamily = Sans)
+        Text(label, fontSize = 20.sp, fontFamily = LocalAppFont.current)
     }
 }
 
@@ -646,7 +698,7 @@ private fun BottomNav(role: Role?, tab: String, badge: Int, onTab: (String) -> U
                     Text(
                         label,
                         color = if (active) color else Color(0xFFB09A92),
-                        fontFamily = Sans,
+                        fontFamily = LocalAppFont.current,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
                     )
@@ -674,13 +726,13 @@ private fun PairStudioScreen(vm: StudioViewModel) {
         ScreenTitle("Vincular estudio") { vm.open(Screen.Settings) }
         Text(
             "Escanea el código QR que genera la manicura en Ajustes.",
-            color = Soft,
-            fontFamily = Sans,
+            color = LocalAppSoft.current,
+            fontFamily = LocalAppFont.current,
             fontSize = 17.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
         )
-        if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
-        if (vm.flash.isNotBlank()) Text(vm.flash, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
+        if (error.isNotEmpty()) Text(error, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 8.dp))
+        if (vm.flash.isNotBlank()) Text(vm.flash, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(8.dp))
         PrimaryButton("Escanear código de la manicura") {
             scanner.launch(
@@ -705,8 +757,8 @@ private fun ShareLinkScreen(vm: StudioViewModel) {
         ScreenTitle("Código para clientas") { vm.open(Screen.Settings) }
         Text(
             "La clienta escanea este código desde Ajustes → Vincular estudio. Después puede agendar por internet.",
-            color = Soft,
-            fontFamily = Sans,
+            color = LocalAppSoft.current,
+            fontFamily = LocalAppFont.current,
             fontSize = 17.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
         )
@@ -738,29 +790,29 @@ private fun HistoryScreen(vm: StudioViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Historial", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
         if (rows.isEmpty()) {
-            Text("Todavía no hay citas pasadas.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
+            Text("Todavía no hay citas pasadas.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
         }
         rows.forEach { item ->
             Column(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(16.dp),
             ) {
-                Text(serviceById(item.serviceId, book.customServices)?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
-                Text("${item.name} · ${longDate(item.date)} · ${clockLabel(item.time)}", color = Soft, fontFamily = Sans)
+                Text(serviceById(item.serviceId, book.customServices)?.name ?: "Cita", fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current, fontSize = 18.sp)
+                Text("${item.name} · ${longDate(item.date)} · ${clockLabel(item.time)}", color = LocalAppSoft.current, fontFamily = LocalAppFont.current)
                 Text(
                     when {
                         item.status == "cancelled" -> "Cancelada"
                         item.paid -> "Pagada"
                         else -> "Completada"
                     },
-                    color = Soft,
-                    fontFamily = Sans,
+                    color = LocalAppSoft.current,
+                    fontFamily = LocalAppFont.current,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Text(
                     "Eliminar",
-                    color = Soft,
-                    fontFamily = Sans,
+                    color = LocalAppSoft.current,
+                    fontFamily = LocalAppFont.current,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 12.dp).clickable {
                         vm.commit(deleteHistoryItem(book, item.id))
@@ -797,7 +849,7 @@ private fun AddServiceScreen(vm: StudioViewModel) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         ScreenTitle("Nuevo servicio") { vm.open(Screen.Home) }
-        Text("Nombre e imagen de referencia para la pantalla principal.", color = Soft, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+        Text("Nombre e imagen de referencia para la pantalla principal.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
         PaperField("Nombre del servicio", name, { name = it })
         Spacer(Modifier.height(16.dp))
         Row(
@@ -809,7 +861,7 @@ private fun AddServiceScreen(vm: StudioViewModel) {
             Icon(Icons.Outlined.Attachment, contentDescription = null, tint = Accent)
             Text(
                 if (photoFile == null) "  Adjuntar imagen" else "  Imagen lista",
-                fontFamily = Sans,
+                fontFamily = LocalAppFont.current,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -817,7 +869,7 @@ private fun AddServiceScreen(vm: StudioViewModel) {
             Spacer(Modifier.height(12.dp))
             StudioPhoto(photoFile!!, Modifier.fillMaxWidth().height(180.dp), name)
         }
-        if (error.isNotEmpty()) Text(error, fontFamily = Sans, modifier = Modifier.padding(top = 8.dp))
+        if (error.isNotEmpty()) Text(error, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(20.dp))
         PrimaryButton("Guardar servicio") {
             val result = addCustomService(vm.book, name, photoFile ?: "")
@@ -837,8 +889,8 @@ private fun InboxScreen(vm: StudioViewModel) {
         ScreenTitle("Notificaciones") { vm.open(Screen.Home) }
         Text(
             "Avisos del estudio, citas y vinculaciones. Válido para manicura y clienta.",
-            color = Soft,
-            fontFamily = Sans,
+            color = LocalAppSoft.current,
+            fontFamily = LocalAppFont.current,
             fontSize = 15.sp,
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
         )
@@ -846,13 +898,13 @@ private fun InboxScreen(vm: StudioViewModel) {
             Text(
                 "Vaciar todas",
                 color = Accent,
-                fontFamily = Sans,
+                fontFamily = LocalAppFont.current,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = 8.dp).clickable { vm.clearInbox(); expanded = null },
             )
         }
         if (book.inbox.isEmpty()) {
-            Text("No hay notificaciones.", color = Soft, fontFamily = Sans, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
+            Text("No hay notificaciones.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
         }
         book.inbox.forEach { item ->
             val open = expanded == item.id
@@ -866,13 +918,13 @@ private fun InboxScreen(vm: StudioViewModel) {
                     }
                     .padding(16.dp),
             ) {
-                Text(item.title, fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
-                Text(item.body, color = Soft, fontFamily = Sans, modifier = Modifier.padding(top = 4.dp))
+                Text(item.title, fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current, fontSize = 18.sp)
+                Text(item.body, color = LocalAppSoft.current, fontFamily = LocalAppFont.current, modifier = Modifier.padding(top = 4.dp))
                 if (open) {
                     Text(
                         "Eliminar",
                         color = Accent,
-                        fontFamily = Sans,
+                        fontFamily = LocalAppFont.current,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         modifier = Modifier.padding(top = 14.dp).clickable {
@@ -894,20 +946,20 @@ private fun ClientsScreen(vm: StudioViewModel) {
         Text("Clientes", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
         Text(
             "Aparecen aquí cuando una clienta escanea tu código de vinculación.",
-            color = Soft,
-            fontFamily = Sans,
+            color = LocalAppSoft.current,
+            fontFamily = LocalAppFont.current,
             fontSize = 16.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
         )
         if (book.clients.isEmpty()) {
-            Text("Todavía no hay clientas vinculadas.", color = Soft, fontFamily = Sans, fontSize = 18.sp)
+            Text("Todavía no hay clientas vinculadas.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 18.sp)
         }
         book.clients.forEach { client ->
             Column(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(24.dp)).clickable { vm.open(Screen.Client(client.id)) }.padding(16.dp),
             ) {
-                Text(client.name, fontWeight = FontWeight.SemiBold, fontFamily = Sans, fontSize = 18.sp)
-                Text(prettyPhone(client.phone), color = Soft, fontFamily = Sans)
+                Text(client.name, fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current, fontSize = 18.sp)
+                Text(prettyPhone(client.phone), color = LocalAppSoft.current, fontFamily = LocalAppFont.current)
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -976,7 +1028,7 @@ private fun ConfettiOverlay(onDone: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("¡Listo!", fontFamily = Display, fontSize = 40.sp, color = Accent)
-            Text("Cita agendada", color = Soft, fontFamily = Sans)
+            Text("Cita agendada", color = LocalAppSoft.current, fontFamily = LocalAppFont.current)
         }
         // confeti simple como puntos
         colors.forEachIndexed { i, c ->
@@ -1057,8 +1109,8 @@ private fun DesktopScreen(vm: StudioViewModel) {
         ScreenTitle("Personalizar Escritorio") { vm.open(Screen.Settings) }
         Text(
             "Elige el color por defecto o una imagen del pack. Se aplica a todas las pantallas.",
-            color = Soft,
-            fontFamily = Sans,
+            color = LocalAppSoft.current,
+            fontFamily = LocalAppFont.current,
             fontSize = 16.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
         )
@@ -1081,15 +1133,15 @@ private fun DesktopScreen(vm: StudioViewModel) {
                     .border(1.dp, Line, RoundedCornerShape(12.dp)),
             )
             Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                Text("Color por defecto", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Text("Papel cálido del estudio", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+                Text("Color por defecto", fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("Papel cálido del estudio", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp)
             }
             if (selected.isBlank()) {
                 Icon(Icons.Outlined.Check, contentDescription = null, tint = Accent)
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text("Pack de imágenes", fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Text("Pack de imágenes", fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Spacer(Modifier.height(10.dp))
         // Grid of pack + add
         val columns = 3
@@ -1110,7 +1162,7 @@ private fun DesktopScreen(vm: StudioViewModel) {
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = "Galería", tint = Accent, modifier = Modifier.size(32.dp))
-                                Text("Galería", color = Soft, fontFamily = Sans, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                                Text("Galería", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                             }
                         } else {
                             val key = "pack:$id"
@@ -1164,7 +1216,7 @@ private fun DesktopScreen(vm: StudioViewModel) {
         }
         // Custom preview if selected
         if (selected.startsWith("file:")) {
-            Text("Imagen de tu galería seleccionada.", color = Soft, fontFamily = Sans, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+            Text("Imagen de tu galería seleccionada.", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
         }
         PrimaryButton("Aplicar") {
             vm.setWallpaper(selected)
@@ -1221,16 +1273,16 @@ private fun PricesScreen(vm: StudioViewModel) {
             Text("Precios", style = androidx.compose.material3.MaterialTheme.typography.headlineLarge)
             Text(
                 if (isHost) "Tarjetas de servicios y precios. Toca una para editar." else "Lista de servicios y precios del estudio.",
-                color = Soft,
-                fontFamily = Sans,
+                color = LocalAppSoft.current,
+                fontFamily = LocalAppFont.current,
                 fontSize = 16.sp,
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
             if (book.priceServices.isEmpty()) {
                 Text(
                     if (isHost) "Todavía no hay precios. Usa + para agregar." else "La manicura aún no publicó precios.",
-                    color = Soft,
-                    fontFamily = Sans,
+                    color = LocalAppSoft.current,
+                    fontFamily = LocalAppFont.current,
                     fontSize = 17.sp,
                 )
             }
@@ -1257,8 +1309,8 @@ private fun PricesScreen(vm: StudioViewModel) {
                             }
                         }
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text(item.name, fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                            Text(formatMoney(item.cents), color = Soft, fontFamily = Sans, fontSize = 15.sp)
+                            Text(item.name, fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                            Text(formatMoney(item.cents), color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 15.sp)
                         }
                     }
                     if (isHost && open) {
@@ -1275,7 +1327,7 @@ private fun PricesScreen(vm: StudioViewModel) {
                                 if (draftPhoto.isNotBlank()) StudioPhoto(draftPhoto, Modifier.fillMaxSize(), draftName)
                                 else Icon(Icons.Outlined.Attachment, contentDescription = "Imagen", tint = Accent)
                             }
-                            Text("  Imagen (presilla)", color = Soft, fontFamily = Sans, fontSize = 14.sp)
+                            Text("  Imagen (presilla)", color = LocalAppSoft.current, fontFamily = LocalAppFont.current, fontSize = 14.sp)
                         }
                         Spacer(Modifier.height(10.dp))
                         PaperField("Nombre", draftName, { draftName = it })
@@ -1307,7 +1359,7 @@ private fun PricesScreen(vm: StudioViewModel) {
                         .border(1.dp, Accent, RoundedCornerShape(18.dp))
                         .padding(12.dp),
                 ) {
-                    Text("Nuevo servicio", fontFamily = Sans, fontWeight = FontWeight.SemiBold)
+                    Text("Nuevo servicio", fontFamily = LocalAppFont.current, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
